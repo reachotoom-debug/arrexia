@@ -1,0 +1,72 @@
+{
+  "baseCommit": "d04a697756c577b4212881646df023d691dfb8fb",
+  "provenance": "Schema-only input plus two reviewed invoice prerequisites and the eight October migrations; fresh native PostgreSQL 17.11. No live production catalog claim.",
+  "sources": {
+    "schemaInputSha256": "b3816d4071422bfa12d745f209e487ee3468fd283298fc5561572c6ccc90540b",
+    "oldImporterSha256": "1e48aac488dc855ca3f7dbf2a5a9febb262637f02865756772e74ffffc654412",
+    "previewSha256": "8e5458c8739b3d4853cc3a4b27cc7320bac094fdb4bef51474089b500246c1ac",
+    "20260728000000_rpc_create_invoice_with_items.sql": "f572aa82b1230841006ccc983b3713e9994a10c65f90f58f5d55190822c75076",
+    "20260825130000_rpc_update_invoice_paid_floor_guard.sql": "56946738278e3259194fef1cd3b010ed27fd82cf94ede8fbffe35389d5316199",
+    "20261015010000_claim_reminder_delivery.sql": "d09f5159b74c34c2ed9e56dd943d3e6fd4baba9ecc365554c9cd26eb2ceff93d",
+    "20261015120000_invoice_import_stored_totals_consistency.sql": "5c6b821097efabb9237e8373e5144e5dbf9b3b82cc53caba87c31dfcb22f3e36",
+    "20261015140000_payment_update_generated_net_guard.sql": "1cd4ba0b4faeefa28757a61b59a8cd4bfa2ef75d7cafc8ba6c8b0e4bf42be40f",
+    "20261015150000_workspace_policy_fences.sql": "fc1a224663622ec187349a4286fcc67eb84b64f4e6dfe8b9659ab78abbb6e23b",
+    "20261015151000_payment_write_boundary.sql": "326ea84e8bbd945f525d58dfa56214019ba4194896a985879b64e9bf0610a718",
+    "20261015152000_remove_api_destructive_privileges.sql": "5f05d356ec8646a26b520459c7264b77f8eec54025d8bc9ac2ec3d174858676d",
+    "20261015153000_users_organizations_write_boundary.sql": "7674b6bcb3bdff1ee17ffe8f289a50fe8854664665a0368bf1f8bc1a1e7d1861",
+    "20261015154000_invoice_write_boundary.sql": "ef10ff5c64a0d32ea24d0ade9e59d7897893235314288403ba99615c2d060e4d"
+  },
+  "bodyMd5": "82be76bb46c533c4505d774ac8d4e649",
+  "owner": "postgres",
+  "acl": [
+    {
+      "grantee": "postgres",
+      "grantor": "postgres",
+      "privilege": "EXECUTE",
+      "grantable": false
+    },
+    {
+      "grantee": "service_role",
+      "grantor": "postgres",
+      "privilege": "EXECUTE",
+      "grantable": false
+    }
+  ],
+  "metadata": [
+    "jsonb",
+    false,
+    "f",
+    "v",
+    "u",
+    false,
+    false,
+    100,
+    0,
+    1,
+    "false",
+    [
+      "p_workspace_id",
+      "p_rows",
+      "p_dry_run"
+    ],
+    [
+      "search_path=public"
+    ],
+    true,
+    "plpgsql"
+  ],
+  "dependencies": {
+    "relation:clients": "232bc815fbbf682db177559b600fccc8",
+    "relation:invoices": "107144c93d963b9031fc2c01291b74d1",
+    "relation:payments": "70491a9999f5d08748e36a50bfe74fad",
+    "relation:settings": "ee773e13ed06324cec9184867fe7a39c",
+    "function:auth.uid()": "1e07c283abf1a9ec400c30d47f30d538",
+    "relation:workspaces": "f0f1d2e0843b9502f7733151b7191ee9",
+    "function:auth.role()": "026341bde41d3c7b51ad40e6451aac9e",
+    "relation:invoice_items": "07cd4fefefb7018a59d6122514a3835c",
+    "relation:invoices_view": "22a1bdd2170d10a58fbab8c3eb2b11fe",
+    "relation:payments_view": "7fd3833166d65233032961badaa8f969",
+    "relation:workspace_members": "a849f40266bffc60611109a1c9cc5b20",
+    "function:workspace_business_date(text,timestamp with time zone)": "f2fb86ca3ffb3d237cc24b9f7b00ca1a"
+  }
+}

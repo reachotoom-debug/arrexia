@@ -87,10 +87,14 @@ export function validatePaymentImportBatchOverpay(params: {
 
     const newEffective = getEffectivePaymentAmount(row.amount, row.status);
 
-    if (row.isUpdate && row.transactionId) {
+    let existingEffective = 0;
+    let releaseInvoiceId: string | undefined;
+    if (
+      row.transactionId &&
+      (row.isUpdate || batchEffectiveByTx.has(row.transactionId))
+    ) {
       const existing = params.existingPayments.get(row.transactionId);
-      let existingEffective = 0;
-      let releaseInvoiceId = row.invoiceId;
+      releaseInvoiceId = row.invoiceId;
 
       if (batchEffectiveByTx.has(row.transactionId)) {
         existingEffective = batchEffectiveByTx.get(row.transactionId)!;
@@ -103,15 +107,13 @@ export function validatePaymentImportBatchOverpay(params: {
         );
         releaseInvoiceId = existing.invoiceId;
       }
-
-      const releaseRemaining = remainingByInvoice.get(releaseInvoiceId) ?? 0;
-      remainingByInvoice.set(
-        releaseInvoiceId,
-        releaseRemaining + existingEffective
-      );
     }
 
-    const remaining = remainingByInvoice.get(row.invoiceId) ?? 0;
+    // Keep the release provisional: a rejected replacement must change neither
+    // invoice capacity nor the last accepted contribution for its reference.
+    const remaining =
+      (remainingByInvoice.get(row.invoiceId) ?? 0) +
+      (releaseInvoiceId === row.invoiceId ? existingEffective : 0);
 
     if (newEffective > remaining + tolerance) {
       errors.set(
@@ -125,6 +127,12 @@ export function validatePaymentImportBatchOverpay(params: {
       continue;
     }
 
+    if (releaseInvoiceId !== undefined) {
+      remainingByInvoice.set(
+        releaseInvoiceId,
+        (remainingByInvoice.get(releaseInvoiceId) ?? 0) + existingEffective
+      );
+    }
     remainingByInvoice.set(row.invoiceId, remaining - newEffective);
 
     if (row.transactionId) {
