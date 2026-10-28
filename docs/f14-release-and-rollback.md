@@ -4,6 +4,11 @@ This is a proposal for a separately authorized rollout, not an instruction to
 operate production now. No production catalog has been inspected by this work.
 The October corrections stay in place. No historical migration is replayed.
 
+The concrete operator checklist and inspected runner limitations are in
+`f14-operator-release-steps.md`. The package includes a catalog-only read-only
+preflight query; no production runner or migration-history integration has
+been certified, and production write phases remain blocked pending that proof.
+
 ## Approved baseline and forward safeguard
 
 The approved importer is the definition at commit
@@ -70,51 +75,33 @@ Store reviewed schema-only evidence securely; exclude credentials and records.
 Verify that the function and preview correction match the approved release.
 Do not substitute the historical SQL file for this actual pre-change capture.
 
-## Suspending imports is a rollout prerequisite
+## Suspension and migration envelope
 
-No dedicated application payment-import disable switch has been established.
-Hiding the import page is insufficient. The current payment-import action calls
-the service-role-only importer directly in
-`app/[workspaceId]/settings/import/actions/payments.ts`.
+Use the selected procedure in `f14-suspension-drain-procedure.md`. Commit a
+rejecting canonical function body without changing owner or ACL, then drain
+pre-gate transactions. No application disable flag is assumed. The rejecting
+body also covers owner-executed wrappers and unexpected execution grantees;
+an ACL-only gate does not provide that coverage.
 
-An existing enforceable PostgreSQL control is the function EXECUTE ACL. In the
-disposable test, revoking EXECUTE from service_role prevents its invocation.
-Using that control in production would be a separate, explicitly authorized
-operational action, not part of this forward migration. Before selecting it,
-confirm the real execution roles and all callers, ensure they cannot inherit
-owner/superuser/other execution rights, verify permission denial, and drain
-already running imports. REVOKE does not cancel an in-flight function call.
-Owner/admin calls must also be prohibited operationally during the suspension.
-If an enforceable, approved suspension and drain procedure cannot be established,
-**rollback must not proceed**. Do not change subscription entitlements to fake
-an import-disable mechanism.
+Inside one owner-authorized maintenance transaction, privately restore the
+actual captured pre-change definition, run the unchanged fail-closed F14
+migration, and reinstall the rejecting body before commit. Unexpected captured
+code or privileges still fail. Other sessions never see the privately restored
+or corrected implementation. The runner must support this complete envelope
+with its normal migration bookkeeping; otherwise rollout is NO-GO.
+
+Deployment and private synthetic acceptance happen while the committed gate
+remains active. Only an explicitly approved reopening transaction publishes
+the verified corrected definition, with original owner, identity and privileges.
 
 ## Rollback only if separately approved
 
-1. Suspend and drain payment imports using the approved control above. Capture
-   both the original pre-change ACL and the intentional suspended ACL. Restoration
-   reintroduces F14; keep imports suspended after restoring the old function.
-2. Confirm the current corrected function is still the reviewed version. Stop
-   on subsequent unrelated changes or dependency drift; do not overwrite them.
-3. Under the original owner (`postgres`) or an explicitly authorized role able
-   to act as that owner, restore **only** the captured CREATE OR REPLACE FUNCTION
-   statement in a transaction. Ensure the captured statement is terminated before
-   any following SQL. Preserve the same signature, function identity, owner and
-   dependent objects. Do not change ownership to make restoration convenient.
-4. Before commit, compare body, signature, security settings, original owner,
-   dependency definitions/incoming dependencies and function OID with the capture.
-   Verify privileges against the intentional suspended ACL: service_role must
-   remain unable to execute, as must anon/authenticated. Preserve any suspension
-   revocation; CREATE OR REPLACE must not restore execution grants automatically.
-   Abort the transaction if a check fails. Repeat read-only verification through
-   a separate connection after commit.
-5. Coordinate any application-preview rollback as a separate reviewed release.
-   It neither suspends RPC access nor rolls back database writes. Keep imports
-   closed while the old vulnerable importer remains installed.
-6. Reopening imports requires a separately approved safe forward plan and a
-   fresh baseline review. The guarded forward migration intentionally will not
-   accept a suspended ACL or an already-corrected body. Do not bypass it or
-   temporarily reopen imports to satisfy its baseline check.
+Commit suspension again if already reopened, and repeat the full drain.
+Restoring an old definition may happen privately for verification, but the
+rejecting body must be restored before committing. The vulnerable importer
+must never become publicly available. Coordinate application-preview rollback
+separately and retain the gate after failure. A subsequent safe forward plan
+requires its own compatible baseline review and authorization.
 
 Never DROP/CASCADE the function, replay the whole historical migration, repair
 migration history, or rewrite payment history. Restoring a definition does not
