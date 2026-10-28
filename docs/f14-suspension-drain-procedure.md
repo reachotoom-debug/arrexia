@@ -5,8 +5,9 @@ changed. This procedure does not authorize a deployment or a production action.
 
 Use `f14-operator-release-steps.md` for the target/expected-result/stop-condition/
 production-change checklist and catalog preflight instructions. Its runner
-inspection found no approved production runner/history integration: all
-production write phases remain blocked until that contract is proved.
+original inspection found no runner/history integration; the later
+`f14-runner-bookkeeping.md` supplies the locally rehearsed F14-only runner.
+Actual production ledger compatibility and operational approval remain required.
 
 ## Decision
 
@@ -131,9 +132,10 @@ while the maintenance transaction is held open. On ANY error or disconnection,
 rollback returns to the independently committed gate. Never commit a restored
 baseline or a corrected-but-open importer as an intermediate step.
 
-The deployment runner must support this complete transaction envelope, including
-its normal migration bookkeeping. Rehearse the actual runner separately before
-production use. Do not manually insert, repair or falsify migration history.
+Use the reviewed generated F14 runner described in `f14-runner-bookkeeping.md`
+for this complete envelope and its one new forward-migration receipt. It follows
+the inspected October whole-file text[] convention. Do not add ad-hoc history
+inserts, repair or falsify existing history.
 If the runner commits between these steps, this procedure is not supported and
 rollout is **NO-GO** until an approved runner plan exists.
 

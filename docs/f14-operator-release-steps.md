@@ -5,32 +5,26 @@ performed for this package. The instructions below describe future, separately
 authorized operations. Credentials, connection strings and production captures
 must never be placed in this repository or pasted into the release report.
 
-## Current release gate: production migration runner is NOT established
+## F14 runner selected locally; live ledger contract still requires preflight
 
-Static inspection found:
+The gap from the earlier package is addressed by the self-contained psql operator
+bundle built by `scripts/db/build-f14-gated-runner.cjs` from the reviewed actual
+capture and `f14-apply-gated.template.psql`. See `f14-runner-bookkeeping.md` for
+historical evidence, exact commands, supported catalog contract and verification.
 
-| Source inspected (not executed) | Transaction envelope | Migration-history bookkeeping |
-| --- | --- | --- |
-| `scripts/tests/f14-rollout-rehearsal.test.cjs` and `f14-rollout-probes.cjs` | Each `sql` call invokes `psql -X -v ON_ERROR_STOP=1`; explicit BEGIN/COMMIT in one call stays on one connection. The asynchronous maintenance session also remains on one connection. | None. The fixture does not model Supabase's migration ledger. This is rehearsal tooling, not a production runner. |
-| `scripts/tests/run-production-verification.cjs` | Launches local tests/type checks/build modes with synthetic environment and network guard. | None; not a deployment/migration runner. |
-| `scripts/tests/freeze-production-candidate.cjs` | Creates source/evidence manifests; not a database runner. | None. |
-| `package.json` | Contains local Supabase start/reset commands; no controlled production forward-migration command. | Production behavior is not established by those commands. Never use reset for this rollout. |
-| `scripts/db/paddle-read-only-preflight.cjs` | Read-only HTTP inspection for another scope; not selected or run here. | Reads history, does not maintain it. |
+The historical October apply script explicitly inserted version/name and a
+one-element text[] containing each complete migration file within BEGIN/COMMIT.
+Its verify script checked the eight receipts read-only. Neither historical
+script is rerun. The new runner records only F14 in the same observed format,
+inside restore -> unchanged guarded migration -> single new receipt -> rejecting
+gate -> COMMIT. It does not invent Supabase CLI behavior or repair old history.
 
-No production runner, pinned CLI version or transaction/bookkeeping contract was
-selected in the reviewed files. In particular, do not assume `supabase db push`,
-Dashboard SQL execution, or an ad-hoc psql file can bracket the migration with
-the required restore/re-gate steps AND update the ledger atomically.
-
-**STOP before installing production suspension until an owner approves a runner
-plan and its isolated rehearsal.** That rehearsal must prove same-connection
-restore -> exact migration -> normal history write -> re-gate -> commit, rollback
-of all those steps on error/disconnect, and the final committed gate. It must
-also prove the ledger records only the new F14 version once. No manual history
-INSERT/UPDATE, repair command, historical replay or invented ledger implementation
-is supplied here. Normal history is a requirement, not a verified feature of the
-current tooling. The existing seven-case rehearsal proves function/concurrency
-behavior, not that missing runner integration.
+The original `f14-rollout-*` rehearsal proves function/drain isolation but did
+not model history. The new `f14-runner-*` rehearsal tests the exact generated
+operator script against an explicitly supported synthetic ledger schema. The
+production column types, key, RLS/triggers, lock rights and DDL hooks remain
+read-only preflight requirements, not assumptions or authority to change them.
+A mismatch aborts; do not adapt the live schema to make the runner pass.
 
 ## Release identity and operator artifacts
 
@@ -65,9 +59,9 @@ them by querying customer tables:
    migration's `$f14_replacement$` block. Extract it offline; review byte/body
    identity. This is for private acceptance/reopening, NOT a substitute for the
    complete guarded migration and its normal history handling.
-7. Runner-owned envelope and reviewed verification assertions: a runnable artifact
-   is NOT available until the runner blocker above is resolved. Assertions must
-   abort before COMMIT on gate/body/owner/ACL/OID/dependency mismatch.
+7. Reviewed self-contained output from build-f14-gated-runner.cjs and its adjacent
+   SHA256 manifest. The exact runner performs aborting assertions before COMMIT;
+   do not use the unbuilt template or hand-edit the resulting operator file.
 
 Rejecting body (review-only; use the actual captured header):
 
@@ -91,7 +85,7 @@ the approved existing `postgres` function owner, not a new ownership assignment.
 | 2. Production capture + local private directory | Save the actual definition, security/dependency reports and approved target identity. Separately inspect version/name ledger metadata after confirming table/column existence (query below). Complete external caller/worker/manual-SQL census; review generated gate/corrected artifacts and assertions offline. | Actual pre-change capture is recoverable and matches approved source; no uncontained import path. | Dynamic/external caller or alternate direct-write import path cannot be accounted for; unreviewed artifacts or unexpected ledger state. | No production changes; writes only private local evidence. |
 | 3. Production owner session | Begin transaction; recheck target, actual captured definition and owner/security metadata; run reviewed gate.sql; run aborting assertions for gate body + same OID/signature/owner/ACL/config; COMMIT. In a NEW connection verify the gate and approved controlled empty-call rejection (SQLSTATE 55000). | Canonical importer is committed as rejecting; all inventoried caller paths are suspended. | Statement/verification failure or bypass. ROLLBACK if not committed; do not claim suspension. If committed, leave gate intact and escalate. | YES: operational function body only; no grants, ownership, data or history change. Controlled probes invoke the gate, not customer imports. |
 | 4. Production monitor | After gate commit, record server cutoff; poll the metadata-only drain queries below in fresh READ COMMITTED/autocommit snapshots; require zero old transactions and zero unresolved prepared transactions. Record explicitly excluded operator PID/backend_start identities. | Admitted calls AND their transactions have finished; no old snapshot can continue the old implementation. | Deadline, hidden/uncertain backends, active/idle/aborted old transaction or prepared transaction. Leave gate; escalate. | Monitoring: no. Admitted calls may finish/commit their own existing work under the approved policy. |
-| 5. Production owner + APPROVED runner | Recheck target, gate, drain and security. In ONE transaction: restore captured-before.sql privately; execute exact guarded forward migration; verify corrected body/metadata/dependencies; perform runner's normal ledger bookkeeping; reapply gate.sql; assert gate + unchanged security + expected ledger state; COMMIT. Independently verify gate and recorded new version. | Only the new F14 migration is normally recorded; gate remains effective; other sessions never see private original/corrected bodies. | Runner not proved, intermediate commit, any guard/history/assertion error, disconnect or missing final gate. ROLLBACK entire envelope; committed gate from step 3 remains. | YES: private DDL, final gate and runner-owned history. NO payment-history rewrite. This step is BLOCKED until runner proof exists. |
+| 5. Production owner + APPROVED runner | Recheck target, gate, drain and security. In ONE transaction: restore captured-before.sql privately; execute exact guarded forward migration; verify corrected body/metadata/dependencies; perform runner's normal ledger bookkeeping; reapply gate.sql; assert gate + unchanged security + expected ledger state; COMMIT. Independently verify gate and recorded new version. | Only the new F14 migration is normally recorded; gate remains effective; other sessions never see private original/corrected bodies. | Runner not proved, intermediate commit, any guard/history/assertion error, disconnect or missing final gate. ROLLBACK entire envelope; committed gate from step 3 remains. | YES: private DDL, final gate and runner-owned history. NO payment-history rewrite. Use only the reviewed generated F14 script; unsupported live ledger contract remains a STOP. |
 | 6. Exact approved release -> recorded Vercel project | Use the approved deployment method from a clean checkout of the recorded final release SHA, excluding local artifacts/credentials. Record candidate deployment ID and source/build identity; verify before production-domain promotion using that approved workflow. Keep gate active. | Exact integration application revision deployed/promoted to the intended target; gate still verified. | Unknown team/project, dirty/ambiguous source, unexpected migrations/hooks/jobs, failed build/deploy or missing source attestation. Leave gate. | YES: application deployment/promotion only; no cron/config/provider changes authorized by this runbook. The actual hosting command/workflow must be selected by the operator, not guessed. |
 | 7. Production owner private acceptance | Begin transaction; verify gate + metadata; install reviewed corrected.sql privately; SET LOCAL ROLE service_role; perform only the approved empty dry-run probe below; RESET ROLE; reapply gate.sql; assert gate and metadata; COMMIT. Observe independent callers remain gated throughout. Retain prior isolated financial proof. | Approved role reaches corrected implementation privately; no customer rows read/written; public gate remains. | Any assertion/probe/isolation failure: ROLLBACK; deployment acceptance failure leaves gate. No claim of hydrated-workflow coverage. | YES: temporary private DDL ending gated; probe itself returns before data access. |
 | 8. Production owner, explicit GO | Recheck exact deployed release, recorded acceptance, gate, baseline security and dependencies. In ONE transaction install only reviewed corrected.sql; aborting assertions check body + same OID/signature/owner/ACL/config/dependencies; COMMIT. Independently verify intended role access and anon/authenticated denial. | Only the verified corrected importer becomes active; no access granted beyond existing roles. | Missing GO, mismatched gate/revision/metadata, failed assertion. ROLLBACK retains gate. Do not retry by restoring the old vulnerable body. | YES: removes maintenance body, reopening imports. No grants/ownership/history/data rewrite. |
@@ -192,4 +186,5 @@ the maintenance freeze must prohibit such bypass, not claim to prevent it.
 The SQL query is statically reviewed only; it was not executed or server-parsed
 in this task. Runtime compatibility and target results remain unverified. The
 existing synthetic evidence is `D:/arrexia/f14-rollout-qUlPOa/result.json` (7/7,
-cluster stopped); no production runner/history claim follows from that result.
+cluster stopped). The separate f14-runner rehearsal adds exact-script history
+coverage; neither result establishes the actual live ledger/catalog.

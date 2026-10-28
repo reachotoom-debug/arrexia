@@ -180,6 +180,24 @@ WHERE n.nspname='supabase_migrations' AND c.relname='schema_migrations'
   AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum;
 
 -- Exact approved fingerprint algorithm (compare locally with the approved manifest).
+-- F14 runner ledger contract: report, do not create/repair or modify permissions.
+SELECT c.relkind,c.relrowsecurity,c.relforcerowsecurity,pg_get_userbyid(c.relowner) AS owner,
+       has_table_privilege(current_user,c.oid,'SELECT') AS observer_can_read,
+       has_table_privilege(current_user,c.oid,'INSERT') AS observer_can_insert
+FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='supabase_migrations' AND c.relname='schema_migrations';
+SELECT x.conname,x.contype,x.condeferrable,x.convalidated,pg_get_constraintdef(x.oid) AS definition,
+       i.indisvalid,i.indisready
+FROM pg_catalog.pg_constraint x JOIN pg_catalog.pg_class c ON c.oid=x.conrelid
+JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+LEFT JOIN pg_catalog.pg_index i ON i.indexrelid=x.conindid
+WHERE n.nspname='supabase_migrations' AND c.relname='schema_migrations' ORDER BY x.conname;
+SELECT t.tgname,t.tgenabled,pg_get_triggerdef(t.oid) AS definition
+FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid
+JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+WHERE NOT t.tgisinternal AND n.nspname='supabase_migrations' AND c.relname='schema_migrations';
+
+-- Exact approved financial-dependency fingerprint algorithm.
 -- Explicit importer dependencies: PL/pgSQL does not record body table references
 -- in pg_depend. OIDs and data are deliberately excluded from these fingerprints.
 WITH relations AS (

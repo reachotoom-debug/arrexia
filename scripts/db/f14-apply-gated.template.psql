@@ -1,0 +1,119 @@
+\set ON_ERROR_STOP on
+-- TEMPLATE: build-f14-gated-runner.cjs supplies approved schema-only captures.
+-- MUTATING, separately authorized psql-only operation. Fresh psql -X connection.
+-- Previously committed rejecting gate and completed drain are mandatory.
+BEGIN;
+SET LOCAL lock_timeout='10s';
+SET LOCAL statement_timeout='120s';
+SET LOCAL search_path=pg_catalog,public;
+SELECT pg_advisory_xact_lock(hashtextextended('arrexia:f14-gated-release:20261028120000',0));
+DO $f14_operator$
+DECLARE
+/*__F14_DECLARATIONS__*/
+  v_function oid := to_regprocedure('public.rpc_import_payments(uuid,jsonb,boolean)');
+  v_before pg_catalog.pg_proc%ROWTYPE;
+  v_after pg_catalog.pg_proc%ROWTYPE;
+  v_ledger oid := to_regclass('supabase_migrations.schema_migrations');
+  v_columns jsonb;
+  v_version_att smallint;
+  v_dependencies_before jsonb;
+  v_dependencies_after jsonb;
+  v_acl jsonb;
+  v_metadata_before jsonb;
+  v_metadata_after jsonb;
+BEGIN
+  IF current_user <> 'postgres' THEN
+    RAISE EXCEPTION 'F14 runner: use the approved existing function owner postgres; no ownership change is permitted';
+  END IF;
+  IF v_ledger IS NULL THEN
+    RAISE EXCEPTION 'F14 runner: migration ledger is missing; stop, never create or repair it here';
+  END IF;
+  EXECUTE 'LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE';
+  SELECT jsonb_object_agg(a.attname,format_type(a.atttypid,a.atttypmod)) INTO v_columns
+    FROM pg_catalog.pg_attribute a WHERE a.attrelid=v_ledger AND a.attnum>0 AND NOT a.attisdropped;
+  IF v_columns IS DISTINCT FROM '{"version":"text","name":"text","statements":"text[]"}'::jsonb THEN
+    RAISE EXCEPTION 'F14 runner: unsupported ledger columns/types: %. Confirm actual catalog; do not assume or alter it',v_columns;
+  END IF;
+  SELECT attnum INTO v_version_att FROM pg_catalog.pg_attribute
+    WHERE attrelid=v_ledger AND attname='version' AND attnotnull;
+  IF v_version_att IS NULL OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c
+      JOIN pg_catalog.pg_index i ON i.indexrelid=c.conindid
+      WHERE c.conrelid=v_ledger AND c.contype='p' AND c.conkey=ARRAY[v_version_att]
+        AND NOT c.condeferrable AND c.convalidated AND i.indisvalid AND i.indisready)
+    OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE oid=v_ledger AND relkind='r'
+      AND NOT relrowsecurity AND NOT relforcerowsecurity)
+    OR EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid=v_ledger AND NOT tgisinternal AND tgenabled<>'D') THEN
+    RAISE EXCEPTION 'F14 runner: unsupported ledger key/RLS/trigger contract; stop without changing it';
+  END IF;
+  IF NOT has_table_privilege(current_user,v_ledger,'SELECT')
+     OR NOT has_table_privilege(current_user,v_ledger,'INSERT') THEN
+    RAISE EXCEPTION 'F14 runner: approved owner lacks ledger read/insert permission; do not grant automatically';
+  END IF;
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version=v_version) THEN
+    RAISE EXCEPTION 'F14 runner: migration version % already recorded or conflicting; stop and inspect read-only',v_version;
+  END IF;
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE name=v_name) THEN
+    RAISE EXCEPTION 'F14 runner: migration name already recorded under another version; stop';
+  END IF;
+  IF (SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN
+    ('20261015010000','20261015120000','20261015140000','20261015150000',
+     '20261015151000','20261015152000','20261015153000','20261015154000')) <> 8 THEN
+    RAISE EXCEPTION 'F14 runner: expected October history prerequisites missing; never reapply them here';
+  END IF;
+  IF v_function IS NULL THEN RAISE EXCEPTION 'F14 runner: canonical function missing'; END IF;
+  SELECT * INTO v_before FROM pg_catalog.pg_proc WHERE oid=v_function;
+  v_metadata_before := jsonb_build_array(v_before.prorettype::regtype::text,v_before.proretset,
+    v_before.prokind,v_before.provolatile,v_before.proparallel,v_before.proisstrict,
+    v_before.proleakproof,v_before.procost,v_before.prorows,v_before.pronargdefaults,
+    pg_get_expr(v_before.proargdefaults,0),v_before.proargnames,v_before.proconfig,v_before.prosecdef,
+    (SELECT lanname FROM pg_language WHERE oid=v_before.prolang));
+  SELECT jsonb_agg(jsonb_build_object('grantee',CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+    'grantor',pg_get_userbyid(a.grantor),'privilege',a.privilege_type,'grantable',a.is_grantable)
+    ORDER BY CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,pg_get_userbyid(a.grantor))
+    INTO v_acl FROM aclexplode(coalesce(v_before.proacl,acldefault('f',v_before.proowner))) a;
+  IF pg_get_userbyid(v_before.proowner)<>'postgres' OR NOT v_before.prosecdef
+     OR v_before.proconfig IS DISTINCT FROM ARRAY['search_path=public']
+     OR v_metadata_before IS DISTINCT FROM v_expected_metadata
+     OR v_acl IS DISTINCT FROM v_expected_acl
+     OR md5(btrim(replace(v_before.prosrc,E'\r\n',E'\n'),E' \t\r\n'))<>v_gate_md5 THEN
+    RAISE EXCEPTION 'F14 runner: rejecting gate or security metadata mismatch; suspension must already be committed';
+  END IF;
+  EXECUTE v_dependencies_sql INTO v_dependencies_before;
+  -- All restoration is private to this transaction; no baseline is published.
+  EXECUTE v_baseline_sql;
+  EXECUTE v_migration_sql;
+  IF md5(btrim(replace((SELECT prosrc FROM pg_proc WHERE oid=v_function),E'\r\n',E'\n'),E' \t\r\n'))<>v_corrected_md5 THEN
+    RAISE EXCEPTION 'F14 runner: corrected function body verification failed';
+  END IF;
+  -- Historical October convention: one whole migration file per text[] element,
+  -- not one element per SQL statement and not the operational wrapper/gate.
+  INSERT INTO supabase_migrations.schema_migrations(version,name,statements)
+    VALUES (v_version,v_name,ARRAY[v_migration_sql]::text[]);
+  IF (SELECT count(*) FROM supabase_migrations.schema_migrations
+      WHERE version=v_version AND name=v_name AND statements=ARRAY[v_migration_sql]::text[])<>1 THEN
+    RAISE EXCEPTION 'F14 runner: migration-history verification failed';
+  END IF;
+  EXECUTE v_gate_sql;
+  SELECT * INTO v_after FROM pg_catalog.pg_proc WHERE oid=v_function;
+  v_metadata_after := jsonb_build_array(v_after.prorettype::regtype::text,v_after.proretset,
+    v_after.prokind,v_after.provolatile,v_after.proparallel,v_after.proisstrict,
+    v_after.proleakproof,v_after.procost,v_after.prorows,v_after.pronargdefaults,
+    pg_get_expr(v_after.proargdefaults,0),v_after.proargnames,v_after.proconfig,v_after.prosecdef,
+    (SELECT lanname FROM pg_language WHERE oid=v_after.prolang));
+  EXECUTE v_dependencies_sql INTO v_dependencies_after;
+  IF v_after.proowner IS DISTINCT FROM v_before.proowner
+    OR v_after.proacl IS DISTINCT FROM v_before.proacl
+    OR v_after.prosecdef IS DISTINCT FROM v_before.prosecdef
+    OR v_after.proconfig IS DISTINCT FROM v_before.proconfig
+    OR v_after.proargtypes IS DISTINCT FROM v_before.proargtypes
+    OR v_after.proargnames IS DISTINCT FROM v_before.proargnames
+    OR v_after.prorettype IS DISTINCT FROM v_before.prorettype
+    OR v_metadata_after IS DISTINCT FROM v_metadata_before
+    OR v_dependencies_after IS DISTINCT FROM v_dependencies_before
+    OR md5(btrim(replace(v_after.prosrc,E'\r\n',E'\n'),E' \t\r\n'))<>v_gate_md5 THEN
+    RAISE EXCEPTION 'F14 runner: final gate/owner/ACL/signature/dependency verification failed';
+  END IF;
+END;
+$f14_operator$;
+COMMIT;
+\echo F14_MAINTENANCE_COMMITTED_IMPORTS_REMAIN_SUSPENDED

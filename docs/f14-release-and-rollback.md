@@ -6,8 +6,9 @@ The October corrections stay in place. No historical migration is replayed.
 
 The concrete operator checklist and inspected runner limitations are in
 `f14-operator-release-steps.md`. The package includes a catalog-only read-only
-preflight query; no production runner or migration-history integration has
-been certified, and production write phases remain blocked pending that proof.
+preflight query. `f14-runner-bookkeeping.md` now defines the locally rehearsed
+F14-specific atomic bookkeeping runner. The actual production ledger contract,
+target/caller census and separate operational approval remain preflight gates.
 
 ## Approved baseline and forward safeguard
 
