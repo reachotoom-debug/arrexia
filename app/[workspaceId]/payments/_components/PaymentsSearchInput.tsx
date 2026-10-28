@@ -92,7 +92,7 @@ export function PaymentsSearchInput({
         placeholder="Search transaction, client, or invoice..."
         value={searchValue}
         onChange={(e) => setSearchValue(e.target.value)}
-        className="h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 px-3 pr-8 text-sm"
+        className="h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm text-slate-900 placeholder:text-slate-500"
       />
       {searchValue ? (
         <button

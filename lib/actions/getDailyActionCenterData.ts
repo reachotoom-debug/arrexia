@@ -202,7 +202,7 @@ export async function getDailyActionCenterData(
     supabase
       .from("settings")
       .select(
-        "timezone, default_currency, branding_business_legal_name, business_name, workspace_display_name"
+        "timezone, default_currency, branding_business_legal_name, business_name, workspace_display_name, auto_send_reminders"
       )
       .eq("workspace_id", workspaceId)
       .maybeSingle(),
@@ -290,6 +290,7 @@ export async function getDailyActionCenterData(
 
   return {
     summary,
+    automationEnabled: settingsResult.data?.auto_send_reminders ?? null,
     collectionActions: collectionActionsWithExecution,
     reminderActionsByInvoiceId,
     eligibleReminders,

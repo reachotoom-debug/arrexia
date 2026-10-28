@@ -219,7 +219,7 @@ export function InvoiceForm({
   return (
     <form
       onSubmit={handleSubmit(submitHandler)}
-      className="mx-auto w-full max-w-6xl min-w-0 space-y-6"
+      className="mx-auto w-full max-w-6xl min-w-0 space-y-6 text-slate-900"
     >
       {actionError ? (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">

@@ -33,7 +33,7 @@ interface TableCellProps {
 export function Table({ children, className = "" }: TableProps) {
   return (
     <div className={`overflow-x-auto ${className}`}>
-      <table className="min-w-full divide-y divide-slate-200">{children}</table>
+      <table className="min-w-full divide-y divide-slate-200 text-slate-900">{children}</table>
     </div>
   );
 }

@@ -261,11 +261,11 @@ export function ImportInvoicesSection({ workspaceId }: ImportInvoicesSectionProp
               
               const actionColor =
                 displayAction === "INSERT"
-                  ? "text-green-600"
+                  ? "text-green-700"
                   : displayAction === "UPDATE"
                   ? "text-blue-600"
                   : displayAction === "SKIP"
-                  ? "text-amber-600"
+                  ? "text-amber-800"
                   : "text-red-600";
 
               // Get client identifier from preview row or invoice group
@@ -350,7 +350,7 @@ export function ImportInvoicesSection({ workspaceId }: ImportInvoicesSectionProp
                   <TableCell>
                     <span
                       className={`font-medium ${
-                        result.status === "ok" ? "text-green-600" : "text-red-600"
+                        result.status === "ok" ? "text-green-700" : "text-red-600"
                       }`}
                     >
                       {result.status.toUpperCase()}

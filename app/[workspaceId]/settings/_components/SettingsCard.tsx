@@ -17,14 +17,14 @@ export function SettingsCard({
   footer,
 }: SettingsCardProps) {
   return (
-    <section className="w-full max-w-none rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+    <section className="w-full max-w-none rounded-xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm md:p-8">
       {(title || description) && (
         <div className="mb-6">
           {title && (
             <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
           )}
           {description && (
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            <p className="mt-1 text-sm text-slate-600">{description}</p>
           )}
         </div>
       )}

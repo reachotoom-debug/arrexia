@@ -50,7 +50,7 @@ export function EntityCard({
                 {title}
               </div>
               {subtitle != null && subtitle !== false ? (
-                <div className="break-words text-sm text-muted-foreground">
+                <div className="break-words text-sm text-slate-600">
                   {subtitle}
                 </div>
               ) : null}
@@ -61,7 +61,7 @@ export function EntityCard({
             </div>
           </div>
           {meta != null && meta !== false ? (
-            <div className="text-sm text-muted-foreground">{meta}</div>
+            <div className="text-sm text-slate-600">{meta}</div>
           ) : null}
           {amount != null && amount !== false ? (
             <div className="ml-auto w-full min-w-0 text-right">{amount}</div>

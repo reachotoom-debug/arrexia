@@ -59,9 +59,6 @@ export function BrandPreview({
               Used on invoices, PDFs, and client emails
             </p>
           </div>
-          <p className="text-xs text-slate-400 mt-2">
-            Source: Workspace → Workspace Profile → Logo URL / Upload
-          </p>
         </div>
       </div>
 
@@ -91,9 +88,6 @@ export function BrandPreview({
               Shown in Arrexia sidebar & account menu
             </p>
           </div>
-          <p className="text-xs text-slate-400 mt-2">
-            Source: Settings → Account → Profile photo
-          </p>
         </div>
       </div>
     </div>

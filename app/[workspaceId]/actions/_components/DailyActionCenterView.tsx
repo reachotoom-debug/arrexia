@@ -51,7 +51,7 @@ type DailyActionCenterViewProps = {
 function reasonLabel(reason: ActionReason): string {
   switch (reason.type) {
     case "reminder_due":
-      return "Reminder due";
+      return "Reminder eligible";
     case "newly_overdue":
       return "Newly overdue";
     case "aging_milestone":
@@ -233,16 +233,12 @@ export function DailyActionCenterView({
             }
           />
           <SummaryMetric
-            label="Reminders ready"
+            label="Eligible reminders"
             value={String(summary.remindersDueCount)}
             icon={BellRing}
             iconClassName="text-violet-600"
             iconBackgroundClassName="bg-violet-50"
-            detail={
-              summary.remindersDueCount === 1
-                ? "Scheduled reminder due"
-                : "Scheduled reminders due"
-            }
+            detail="Eligibility does not mean scheduled or sent"
           />
           <SummaryMetric
             label="High-priority customers"
@@ -265,6 +261,17 @@ export function DailyActionCenterView({
           />
         </div>
       </section>
+
+      <p className="text-sm text-slate-600">
+        {data.automationEnabled === false
+          ? `Automation is off. ${summary.remindersDueCount} eligible reminder${summary.remindersDueCount === 1 ? " requires" : "s require"} manual action. Review and send individually.`
+          : data.automationEnabled === true
+            ? "Automation is on. Eligible reminders are checked again before sending; eligibility does not guarantee delivery."
+            : "Automation status is unavailable. Check reminder settings before relying on automatic sending."}{" "}
+        <Link href={`/${workspaceId}/settings?section=reminders`} className="font-medium text-blue-600 hover:underline">
+          Reminder settings
+        </Link>
+      </p>
 
       <section
         aria-label="Prioritized collection work queue"

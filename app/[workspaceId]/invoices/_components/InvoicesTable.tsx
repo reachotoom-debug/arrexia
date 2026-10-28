@@ -23,6 +23,7 @@ import {
 import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 import { DataTableShell } from "@/components/layout/DataTableShell";
 import { EntityCard } from "@/components/ui/EntityCard";
+import { InvoiceRiskBadge } from "@/components/invoices/InvoiceRiskBadge";
 import { EmptyState } from "@/components/ui/state";
 
 function SelectAllCheckbox({
@@ -101,17 +102,6 @@ export function InvoicesTable({
     setInvoices(invoicesProp);
   }, [invoicesProp]);
 
-  const getRiskBadge = (risk: "high" | "medium" | "low" | "none") => {
-    if (risk === "high") {
-      return "bg-red-100 text-red-700 border-red-300";
-    } else if (risk === "medium") {
-      return "bg-orange-100 text-orange-700 border-orange-300";
-    } else if (risk === "low") {
-      return "bg-yellow-100 text-yellow-700 border-yellow-300";
-    }
-    return "";
-  };
-
   const toggleOne = (id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -160,9 +150,12 @@ export function InvoicesTable({
           onInvoicesChange={(updatedInvoices) => setInvoices(updatedInvoices as Invoice[])}
           isArchivedView={isArchivedView}
         />
+        <details className="my-2 text-xs text-slate-600">
+          <summary className="w-fit cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-blue-600">Invoice priority key</summary>
+          <p className="mt-1">Only overdue invoices receive a priority. ! High: overdue and (60+ days overdue or 5,000+ outstanding in the invoice currency). Otherwise, ~ Medium: 15–59 days overdue; otherwise, • Low: 1–14 days overdue. High takes precedence. These labels do not indicate a dispute or a payment prediction.</p>
+        </details>
         <div className="mt-2 space-y-2 md:hidden">
           {invoices.map((inv) => {
-            const riskBadgeClass = getRiskBadge(inv.risk);
             const status = inv.displayStatusNormalized || "sent";
             const totalAmount = inv.total ?? 0;
             const amountPaid = inv.totalPaid ?? Math.max(inv.total - (inv.outstanding ?? 0), 0);
@@ -184,19 +177,12 @@ export function InvoicesTable({
                 title={
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate">{inv.invoice_number ?? "—"}</span>
-                    {riskBadgeClass ? (
-                      <span
-                        className={`inline-flex shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${riskBadgeClass}`}
-                        title={`Risk: ${inv.risk}`}
-                      >
-                        {inv.risk === "high" ? "!" : inv.risk === "medium" ? "~" : "•"}
-                      </span>
-                    ) : null}
+                    <InvoiceRiskBadge risk={inv.risk} />
                   </span>
                 }
                 subtitle={inv.client_name ?? "—"}
                 meta={
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-slate-600">
                     Issue {formatListDate(inv.issue_date)} · Due {formatListDate(inv.due_date)} ·{" "}
                     {paidRatio}% paid
                   </span>
@@ -310,7 +296,6 @@ export function InvoicesTable({
           <tbody>
             {invoices.map((inv) => {
               // Use per-invoice currency for list view formatting
-              const riskBadgeClass = getRiskBadge(inv.risk);
               const status = inv.displayStatusNormalized || "sent";
               const totalAmount = inv.total ?? 0;
               const amountPaid = inv.totalPaid ?? Math.max(inv.total - (inv.outstanding ?? 0), 0);
@@ -335,14 +320,7 @@ export function InvoicesTable({
                   <td className={`${TABLE_TD} text-sm font-semibold text-slate-900 whitespace-nowrap`}>
                     <div className="flex flex-nowrap items-center gap-2">
                       {inv.invoice_number ?? "—"}
-                      {riskBadgeClass && (
-                        <span
-                          className={`inline-flex shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${riskBadgeClass}`}
-                          title={`Risk: ${inv.risk}`}
-                        >
-                          {inv.risk === "high" ? "!" : inv.risk === "medium" ? "~" : "•"}
-                        </span>
-                      )}
+                      <InvoiceRiskBadge risk={inv.risk} />
                     </div>
                   </td>
                   <td className={`${TABLE_CELL_TEXT_COL} ${TABLE_TD} text-sm font-medium text-slate-900`}>
@@ -351,7 +329,7 @@ export function InvoicesTable({
                   <td className={`${TABLE_TD} text-sm leading-5 whitespace-nowrap`}>
                     <div className="flex flex-col leading-tight">
                       <StatusBadge type="invoice" status={status} />
-                      <span className="text-xs text-muted-foreground">{paidRatio}% paid</span>
+                      <span className="text-xs text-slate-600">{paidRatio}% paid</span>
                     </div>
                   </td>
                   <td className={`hidden md:table-cell ${TABLE_TD} text-sm text-slate-500 whitespace-nowrap`}>

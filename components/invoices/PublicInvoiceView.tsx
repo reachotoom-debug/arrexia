@@ -85,7 +85,7 @@ function PaymentDetailsBlock({
           ) : null}
           {details.stripeDescriptor ? (
             <div>
-              <dt className="inline font-medium">Card / Stripe: </dt>
+              <dt className="inline font-medium">Statement descriptor: </dt>
               <dd className="inline">{details.stripeDescriptor}</dd>
             </div>
           ) : null}

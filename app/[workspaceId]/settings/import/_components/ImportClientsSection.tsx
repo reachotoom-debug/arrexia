@@ -184,7 +184,7 @@ export function ImportClientsSection({ workspaceId }: ImportClientsSectionProps)
           {preview.rows.map((row) => {
             const actionColor =
               row.action === "insert"
-                ? "text-green-600"
+                ? "text-green-700"
                 : row.action === "update"
                 ? "text-blue-600"
                 : row.action === "skip"
@@ -209,7 +209,7 @@ export function ImportClientsSection({ workspaceId }: ImportClientsSectionProps)
                       <div className="text-red-600">{row.reason}</div>
                     )}
                     {row.warnings && row.warnings.length > 0 && (
-                      <div className="text-amber-600">
+                      <div className="text-amber-800">
                         {row.warnings.join(", ")}
                       </div>
                     )}
@@ -251,7 +251,7 @@ export function ImportClientsSection({ workspaceId }: ImportClientsSectionProps)
                 <TableCell>
                   <span
                     className={`font-medium ${
-                      result.status === "ok" ? "text-green-600" : "text-red-600"
+                      result.status === "ok" ? "text-green-700" : "text-red-600"
                     }`}
                   >
                     {result.status.toUpperCase()}

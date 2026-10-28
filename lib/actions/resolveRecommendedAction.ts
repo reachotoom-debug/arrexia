@@ -21,7 +21,7 @@ export function resolveRecommendedAction(params: {
   const hasNewlyOverdue = reasons.some((reason) => reason.type === "newly_overdue");
 
   if (hasReminderDue) {
-    return isHighRisk ? "Prioritize follow-up" : "Send scheduled email";
+    return isHighRisk ? "Prioritize follow-up" : "Review and send email";
   }
 
   if (hasMilestone) {

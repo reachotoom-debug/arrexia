@@ -179,7 +179,7 @@ export function ImportPaymentsSection({ workspaceId }: ImportPaymentsSectionProp
           {preview.rows.map((row) => {
             const actionColor =
               row.action === "insert"
-                ? "text-green-600"
+                ? "text-green-700"
                 : row.action === "update"
                 ? "text-blue-600"
                 : row.action === "skip"
@@ -233,7 +233,7 @@ export function ImportPaymentsSection({ workspaceId }: ImportPaymentsSectionProp
                       </div>
                     )}
                     {row.warnings && row.warnings.length > 0 && (
-                      <div className="text-amber-600">
+                      <div className="text-amber-800">
                         {row.warnings.map((w, idx) => (
                           <div key={idx} className="flex items-center gap-1">
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">
@@ -294,7 +294,7 @@ export function ImportPaymentsSection({ workspaceId }: ImportPaymentsSectionProp
                 <TableCell>
                   <span
                     className={`font-medium ${
-                      result.status === "ok" ? "text-green-600" : "text-red-600"
+                      result.status === "ok" ? "text-green-700" : "text-red-600"
                     }`}
                   >
                     {result.status.toUpperCase()}

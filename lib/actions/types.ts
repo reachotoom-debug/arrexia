@@ -77,6 +77,8 @@ export type ReminderActionContext = {
 };
 
 export type DailyActionCenterData = {
+  /** Presentation only; eligibility is evaluated independently of automation. */
+  automationEnabled?: boolean | null;
   summary: DailyActionSummary;
   collectionActions: CollectionActionItem[];
   reminderActionsByInvoiceId: Record<string, ReminderActionContext>;

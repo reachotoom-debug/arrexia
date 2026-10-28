@@ -69,7 +69,7 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Where to Collect First</h3>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-xs text-slate-600 mt-1">
                 Prioritized overdue invoices based on age and amount; these are collection priorities, not credit-risk assessments
               </p>
             </div>

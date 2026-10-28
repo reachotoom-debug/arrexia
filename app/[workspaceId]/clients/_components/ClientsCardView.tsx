@@ -188,7 +188,7 @@ export function ClientsCardView({
                       readOnly
                       className="h-4 w-4 cursor-not-allowed opacity-60"
                     />
-                    <span className="text-sm text-muted-foreground">Overdue</span>
+                    <span className="text-sm text-slate-600">Overdue</span>
                   </div>
                 </div>
               </EntityCard>

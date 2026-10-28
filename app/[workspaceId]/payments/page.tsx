@@ -615,6 +615,7 @@ export default async function PaymentsPage({ params, searchParams }: PaymentsPag
       <KpiCard
         label="Total Amount Paid"
         value={amountPaidLabel.value}
+        wrapValue
         valueTitle={amountPaidLabel.value}
         supportingText={amountPaidLabel.detail ?? "Net effective payments"}
         icon={DollarSign}

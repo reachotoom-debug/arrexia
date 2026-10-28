@@ -429,7 +429,7 @@ describe("computeOutstandingByCurrency", () => {
 });
 
 describe("resolveRecommendedAction (Task 2)", () => {
-  it("maps reminder_due to scheduled email wording", async () => {
+  it("maps reminder_due to review-and-send wording without implying scheduling", async () => {
     const { resolveRecommendedAction } = await import("@/lib/actions/resolveRecommendedAction");
 
     assert.equal(
@@ -438,7 +438,7 @@ describe("resolveRecommendedAction (Task 2)", () => {
         execution: { mode: "rule_bound", ruleId: "r1", templateId: null, scheduledDate: "2026-07-01", clientEmail: "a@b.com" },
         isHighRisk: false,
       }),
-      "Send scheduled email"
+      "Review and send email"
     );
   });
 
