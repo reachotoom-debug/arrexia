@@ -90,4 +90,35 @@ module.exports=async({sql,q,result,assert,root,psql,psqlArgs,env,read})=>{
     assert.equal(run.code,3);assert.match(run.stderr,/gate or security metadata mismatch/);
     assert.deepEqual(ledger(db),before);assert.deepEqual(metadata(db),security);blocked(db);
   });
+  test('reviewed dependency drift aborts the exact runner and retains gate/history',()=>{
+    const db=clone(),before=ledger(db);
+    sql('ALTER VIEW public.invoices_view RESET (security_invoker);',db);
+    const run=execute(db);assert.equal(run.code,3);
+    assert.match(run.stderr,/dependency mismatch: relation:invoices_view/);
+    assert.deepEqual(ledger(db),before);blocked(db);
+  });
+  test('drained gate through exact bookkeeping, private acceptance, reopen and gated rollback',c=>{
+    const db=clone(),security=metadata(db);blocked(db);
+    // No admitted calls in this isolated clone. In-flight/old/prepared drain
+    // behavior is exercised separately by f14-rollout-probes.cjs.
+    assert.equal(sql(`SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
+      AND pid<>pg_backend_pid() AND xact_start IS NOT NULL;`,db),'0');
+    assert.equal(sql('SELECT count(*) FROM pg_prepared_xacts WHERE database=current_database();',db),'0');
+    const run=execute(db);assert.equal(run.code,0,run.stderr);blocked(db);
+    const corrected=built.migration.match(/CREATE OR REPLACE FUNCTION public\.rpc_import_payments\([\s\S]*?\nEND;\n\$\$;/)[0];
+    const call="SELECT public.rpc_import_payments(NULL,'[]'::jsonb,true);";
+    const accepted=JSON.parse(sql(`BEGIN; ${corrected} SET LOCAL ROLE service_role;
+      ${call} RESET ROLE; ${built.gate} COMMIT;`,db));
+    assert.equal(accepted.ok,true);blocked(db);
+    sql(`BEGIN; ${corrected} COMMIT;`,db);
+    assert.equal(JSON.parse(sql(`SET ROLE service_role; ${call}`,db)).ok,true);
+    for(const role of ['anon','authenticated'])assert.equal(sql(`SELECT has_function_privilege('${role}',
+      'public.rpc_import_payments(uuid,jsonb,boolean)','EXECUTE');`,db),'f');
+    assert.deepEqual(metadata(db),security);
+    sql(built.gate,db);blocked(db);
+    sql(`BEGIN; ${capture}; ${built.gate} COMMIT;`,db);blocked(db);
+    assert.deepEqual(metadata(db),security);
+    assert.equal(ledger(db).filter(r=>r.version===version).length,1);
+    c.finalState='suspended after rollback; one receipt; no vulnerable public interval';
+  });
 };

@@ -8,7 +8,7 @@ DECLARE
   baseline_proc pg_catalog.pg_proc%ROWTYPE;
   actual jsonb;
   dependencies jsonb;
-  expected_dependencies CONSTANT jsonb := '{"relation:clients":"232bc815fbbf682db177559b600fccc8","relation:invoices":"107144c93d963b9031fc2c01291b74d1","relation:payments":"70491a9999f5d08748e36a50bfe74fad","relation:settings":"ee773e13ed06324cec9184867fe7a39c","function:auth.uid()":"1e07c283abf1a9ec400c30d47f30d538","relation:workspaces":"f0f1d2e0843b9502f7733151b7191ee9","function:auth.role()":"026341bde41d3c7b51ad40e6451aac9e","relation:invoice_items":"07cd4fefefb7018a59d6122514a3835c","relation:invoices_view":"22a1bdd2170d10a58fbab8c3eb2b11fe","relation:payments_view":"7fd3833166d65233032961badaa8f969","relation:workspace_members":"a849f40266bffc60611109a1c9cc5b20","function:workspace_business_date(text,timestamp with time zone)":"f2fb86ca3ffb3d237cc24b9f7b00ca1a"}'::jsonb;
+  expected_dependencies CONSTANT jsonb := '{"relation:clients":"0384342479b68e6fc27478a66c0d9c18","relation:invoices":"009fcfcbf1a51196006473c6728c4261","relation:payments":"635ff5fc81f95029884cd68389a9f537","relation:settings":"49a1fc964c31af47069821d4028ad437","function:auth.uid()":"08f7ddd6bc6e34529720559f6f195f94","relation:workspaces":"f0f1d2e0843b9502f7733151b7191ee9","function:auth.role()":"2c9695d564872c2e25ccbb962c97a76d","relation:invoice_items":"b61b45ab773fa39241f989cda620d5ca","relation:invoices_view":"a9b81ae45ed359bf564c8f8d097d2615","relation:payments_view":"7fd3833166d65233032961badaa8f969","relation:workspace_members":"a849f40266bffc60611109a1c9cc5b20","function:workspace_business_date(text,timestamp with time zone)":"445394fa746c3157f73f2aeb24c11ced"}'::jsonb;
   dependency text;
   previous_path text := current_setting('search_path');
 BEGIN
@@ -27,7 +27,7 @@ BEGIN
   -- Compare body independently of pg_get_functiondef wrapper rendering. Only
   -- CRLF/LF and outer whitespace are normalized; internal edits fail closed.
   IF pg_catalog.md5(pg_catalog.btrim(pg_catalog.replace(baseline_proc.prosrc,E'\r\n',E'\n'),E' \t\r\n'))
-      IS DISTINCT FROM '82be76bb46c533c4505d774ac8d4e649' THEN
+      IS DISTINCT FROM 'd9e51800ef2a859de468f015b8afbb21' THEN
     RAISE EXCEPTION 'F14 baseline: importer definition mismatch; stop and compare with d04a697 canonical source';
   END IF;
   actual := jsonb_build_array(baseline_proc.prorettype::regtype::text,baseline_proc.proretset,baseline_proc.prokind,baseline_proc.provolatile,baseline_proc.proparallel,

@@ -1,7 +1,11 @@
 # F14 release baseline and rollback proposal
 
+See `f14-reviewed-production-baseline.md` for the reviewed saved-catalog baseline,
+its exact reconstruction limits and mandatory administrative freeze. Existing
+production state must not be changed to match the former synthetic fixture.
+
 This is a proposal for a separately authorized rollout, not an instruction to
-operate production now. No production catalog has been inspected by this work.
+operate production now. Saved October 29 and November 2 catalog evidence was reviewed locally; no live connection was made.
 The October corrections stay in place. No historical migration is replayed.
 
 The concrete operator checklist and inspected runner limitations are in
@@ -12,15 +16,14 @@ target/caller census and separate operational approval remain preflight gates.
 
 ## Approved baseline and forward safeguard
 
-The approved importer is the definition at commit
+The importer behavior originates at commit
 `d04a697756c577b4212881646df023d691dfb8fb` in
 `supabase/migrations/20260826120000_rpc_import_payments_lifecycle_hardening.sql`.
-The dependency baseline is the retained schema-only input, the two reviewed
-invoice RPC prerequisites and the eight October migrations listed in
-`scripts/tests/financial-security-migration-set.cjs`. Their source hashes and
-the explicit dependency fingerprints are recorded in
-`scripts/tests/fixtures/f14-approved-baseline.json`. These are derived from that
-source assembly, not from an assumed current production catalog.
+The dependency baseline reconstructs that schema-only input, two reviewed invoice
+RPC prerequisites and all eight October corrections, with only the exact saved-
+catalog differences documented in f14-reviewed-production-baseline.md. The
+approved manifest now records the reconciled saved-catalog fingerprints. This
+is not an assertion about current live state.
 
 The new migration checks the canonical signature and absence of unexpected
 overloads, the approved body, owner `postgres`, language, defaults, return type,

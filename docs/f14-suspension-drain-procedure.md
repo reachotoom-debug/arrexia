@@ -1,5 +1,9 @@
 # F14 maintenance suspension and drain
 
+See `f14-reviewed-production-baseline.md` for the reviewed saved-catalog baseline,
+its exact reconstruction limits and mandatory administrative freeze. Existing
+production state must not be changed to match the former synthetic fixture.
+
 Proposal and disposable rehearsal only. Production/QA has not been inspected or
 changed. This procedure does not authorize a deployment or a production action.
 

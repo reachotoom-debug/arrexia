@@ -1,5 +1,6 @@
 // Explicit fresh native PostgreSQL cluster only; never loads .env or application URLs.
 // node scripts/tests/f14-payment-import-db.test.cjs [--baseline] <existing-pg-bin> <schema-only-input.sql> <artifact-parent>
+const {reviewedImporterBody,preserveCapturedBodies,reconstructReviewedBaseline}=require('./f14-reviewed-baseline.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 const cp=require('node:child_process');
@@ -27,7 +28,7 @@ const read=p=>fs.readFileSync(p,'utf8');
 const definition=source=>source.match(/CREATE OR REPLACE FUNCTION public\.rpc_import_payments\([\s\S]*?\nEND;\r?\n\$\$;/)?.[0];
 const result={baseline,root,data,database,host:'127.0.0.1',cases:[],errors:[],appliedOctober:[],sources:{},phase:'preflight',started:false};
 let port,started=false;
-const sql=(input,db=database)=>run('psql',['-X','-q','-h','127.0.0.1','-p',String(port),'-U','postgres','-d',db,'-v','ON_ERROR_STOP=1','-At'],input).trim();
+const sql=(input,db=database)=>run('psql',['-X','-q','-h','127.0.0.1','-p',String(port),'-U','postgres','-d',db,'-v','ON_ERROR_STOP=1','-At'],preserveCapturedBodies(input)).trim();
 const json=input=>JSON.parse(sql(input));
 const actor="SET LOCAL ROLE service_role; SET LOCAL request.jwt.claim.role='service_role';";
 const previewExports={};
@@ -60,6 +61,8 @@ const choosePort=()=>new Promise((resolve,reject)=>{const server=net.createServe
   }
   result.phase='eight-october-protections';
   for(const file of october){const source=read('supabase/migrations/'+file);sql(source);result.appliedOctober.push(file);result.sources[file]=sha(source);}
+  result.phase='reviewed-production-baseline';
+  reconstructReviewedBaseline({sql,json,result,read});
   if(!baseline){result.phase='new-forward-migration';sql(read(migration));result.sources.newMigrationSha256=sha(read(migration));}
   result.phase='verify-catalog-before-cases';
   result.identity=json(`SELECT json_build_object('database',current_database(),'directory',current_setting('data_directory'),'address',inet_server_addr(),'port',inet_server_port(),'version',version(),'preload',current_setting('shared_preload_libraries'),'workerLimit',current_setting('max_worker_processes'),'extensions',(SELECT json_agg(extname) FROM pg_extension),'foreignServers',(SELECT count(*) FROM pg_foreign_server));`);
@@ -69,8 +72,9 @@ const choosePort=()=>new Promise((resolve,reject)=>{const server=net.createServe
   for(const key of ['serviceExecute','serviceBypassRls','paymentRls','viewsInvoker'])assert.equal(result.security[key],true,key);
   for(const key of ['authenticatedExecute','anonExecute','authPaymentInsert','authPaymentAmountUpdate','authInvoiceAmountUpdate'])assert.equal(result.security[key],false,key);
   assert.equal(result.security.fenceCount,7);assert.equal(result.security.invoiceStatusTrigger,1);
-  const loadedBody=sql(`SELECT prosrc FROM pg_proc WHERE oid='public.rpc_import_payments(uuid,jsonb,boolean)'::regprocedure;`);
-  const expectedBody=definition(baseline?read(importer):read(migration)).split('AS $$')[1].replace(/\n\$\$;$/,'').trim();
+  const loadedBody=json(`SELECT json_build_object('body',prosrc) FROM pg_proc WHERE oid='public.rpc_import_payments(uuid,jsonb,boolean)'::regprocedure;`).body.trim();
+  const sourceBody=definition(baseline?read(importer):read(migration)).split('AS $$')[1].replace(/\n\$\$;$/,'');
+  const expectedBody=(baseline?reviewedImporterBody(sourceBody):sourceBody).trim();
   assert.equal(loadedBody.replaceAll('\r\n','\n'),expectedBody.replaceAll('\r\n','\n'));result.loadedImporterBodySha256=sha(loadedBody);
   result.paymentSchema=json(`SELECT json_build_object('columns',(SELECT json_agg(json_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),'notNull',a.attnotnull,'generated',a.attgenerated,'expression',pg_get_expr(d.adbin,d.adrelid)) ORDER BY a.attnum) FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE a.attrelid='payments'::regclass AND a.attnum>0 AND NOT a.attisdropped),'constraints',(SELECT json_agg(pg_get_constraintdef(oid)) FROM pg_constraint WHERE conrelid='payments'::regclass),'indexes',(SELECT json_agg(indexdef) FROM pg_indexes WHERE schemaname='public' AND tablename='payments'),'triggers',(SELECT json_agg(json_build_object('name',tgname,'enabled',tgenabled,'definition',pg_get_triggerdef(oid),'function',pg_get_functiondef(tgfoid))) FROM pg_trigger WHERE tgrelid='payments'::regclass AND NOT tgisinternal));`);
   assert.equal(result.paymentSchema.triggers.length,3);assert.ok(result.paymentSchema.triggers.every(t=>t.enabled==='O'));

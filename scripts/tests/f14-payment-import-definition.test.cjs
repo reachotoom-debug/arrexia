@@ -25,7 +25,7 @@ test('forward migration changes only rejected-row exception routing in the canon
   assert.match(migration, /EXECUTE \$f14_replacement\$/);
   const approved = JSON.parse(read('scripts/tests/fixtures/f14-approved-baseline.json'));
   const crypto = require('node:crypto');
-  const body = original.split('AS $$')[1].replace(/\n\$\$;$/, '').trim();
+  const body = require('./f14-reviewed-baseline.cjs').reviewedImporterBody(original.split('AS $$')[1].replace(/\n\$\$;$/, '')).replaceAll('\r\n','\n').trim();
   assert.equal(crypto.createHash('md5').update(body).digest('hex'), approved.bodyMd5);
   assert.ok(migration.includes(approved.bodyMd5));
   assert.ok(migration.includes(read('scripts/tests/fixtures/f14-baseline-catalog.sql').trim().replace(/;$/, '')));

@@ -1,8 +1,13 @@
 # F14-specific gated operator runner
 
+See `f14-reviewed-production-baseline.md` for the reviewed saved-catalog baseline,
+its exact reconstruction limits and mandatory administrative freeze. Existing
+production state must not be changed to match the former synthetic fixture.
+
 Local review package only. No production/QA connection or existing database was
 used. This is a local source checkpoint, not production authorization. The financial
-importer, preview and guarded forward migration are unchanged.
+importer and preview are unchanged. Only the forward migration baseline checks
+now reflect the specifically reviewed saved catalog; its replacement body is unchanged.
 
 These runner changes are based on integration parent
 `4ead0d8158c3182a880bdec6648703df2c1b3bc8`. Record the full runner checkpoint SHA

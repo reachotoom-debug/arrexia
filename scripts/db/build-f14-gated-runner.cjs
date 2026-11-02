@@ -12,6 +12,8 @@ function buildF14Runner(captured){
   if(!match)throw Error('Expected one single captured pg_get_functiondef statement');
   const expected="CREATE OR REPLACE FUNCTION public.rpc_import_payments(p_workspace_id uuid, p_rows jsonb, p_dry_run boolean DEFAULT false) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'";
   const approved=JSON.parse(read('scripts/tests/fixtures/f14-approved-baseline.json'));
+  // One specifically reconciled saved-catalog body, not the former synthetic
+  // formatting or arbitrary captures. Body normalization remains CRLF/outer only.
   if(match[1].trim().replace(/\s+/g,' ')!==expected || md5(match[2].trim())!==approved.bodyMd5)
     throw Error('Captured definition is not the approved baseline; do not substitute or normalize an unexpected capture');
   if(!captured.endsWith(';'))captured+=';';

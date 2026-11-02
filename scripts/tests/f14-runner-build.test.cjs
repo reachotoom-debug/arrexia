@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const source=fs.readFileSync('supabase/migrations/20260826120000_rpc_import_payments_lifecycle_hardening.sql','utf8').replaceAll('\r\n','\n');
-const body=source.match(/AS \$\$([\s\S]*?)\n\$\$;/)[1];
+const body=require('./f14-reviewed-baseline.cjs').reviewedImporterBody(source.match(/AS \$\$([\s\S]*?)\n\$\$;/)[1]).replaceAll('\r\n','\n');
 const captured=`CREATE OR REPLACE FUNCTION public.rpc_import_payments(p_workspace_id uuid, p_rows jsonb, p_dry_run boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -28,4 +28,7 @@ test('builder rejects unexpected captured definitions instead of normalizing the
   const {buildF14Runner}=require('../db/build-f14-gated-runner.cjs');
   assert.throws(()=>buildF14Runner(captured.replace('Missing amount','Different behavior')),/approved baseline/);
   assert.throws(()=>buildF14Runner(captured+'\nSELECT 1;'),/single captured/);
+  const formerBody=source.match(/AS \$\$([\s\S]*?)\n\$\$;/)[1];
+  assert.throws(()=>buildF14Runner(captured.replace(body,()=>formerBody)),/approved baseline/);
+  assert.throws(()=>buildF14Runner(captured.replace('v_has_org_id boolean;','v_has_org_id  boolean;')),/approved baseline/);
 });

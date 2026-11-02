@@ -1,5 +1,9 @@
 # Controlled presentation/F14 operator package
 
+See `f14-reviewed-production-baseline.md` for the reviewed saved-catalog baseline,
+its exact reconstruction limits and mandatory administrative freeze. Existing
+production state must not be changed to match the former synthetic fixture.
+
 Prepared locally on 2026-10-29. No production/QA connection or SQL execution was
 performed for this package. The instructions below describe future, separately
 authorized operations. Credentials, connection strings and production captures

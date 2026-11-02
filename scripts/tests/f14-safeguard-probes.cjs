@@ -45,10 +45,13 @@ module.exports = async ({sql, read, q, result, assert, root}) => {
   reject('unexpected security setting',db=>sql(`ALTER FUNCTION ${signature} SECURITY INVOKER;`,db),/F14 baseline: importer security/);
   reject('unexpected search path',db=>sql(`ALTER FUNCTION ${signature} SET search_path=pg_catalog,public;`,db),/F14 baseline: importer security/);
   reject('unexpected dependency',db=>sql('ALTER TABLE public.invoices ALTER COLUMN amount SET DEFAULT 1;',db),/F14 baseline: dependency mismatch: relation:invoices/);
+  reject('invoker view protection cannot be removed',db=>sql('ALTER VIEW public.invoices_view RESET (security_invoker);',db),/F14 baseline: dependency mismatch: relation:invoices_view/);
+  reject('managed auth owner cannot change',db=>sql('ALTER FUNCTION auth.uid() OWNER TO postgres;',db),/F14 baseline: dependency mismatch: function:auth.uid/);
+  reject('unreviewed internal whitespace still fails closed',db=>sql(original.replace('v_has_org_id boolean;','v_has_org_id  boolean;'),db),/F14 baseline: importer definition mismatch/);
   reject('disabled payment trigger',db=>sql('ALTER TABLE public.payments DISABLE TRIGGER trg_enforce_payment_workspace;',db),/F14 baseline: dependency mismatch: relation:payments/);
   for(const formatting of [false,true])probe(formatting?'CRLF and outer whitespace accepted':'expected baseline passes',()=>{
     const db=clone();
-    if(formatting)sql(original.replace('DECLARE','\n  DECLARE').replaceAll('\n','\r\n'),db);
+    if(formatting)sql(original.replaceAll('\r\n','\n').replace('DECLARE','\n  DECLARE').replaceAll('\n','\r\n'),db);
     const before=capture(db); sql('BEGIN;\n'+migration+'\nCOMMIT;',db);
     const after=capture(db);
     assert.match(after.definition,/RAISE EXCEPTION USING MESSAGE = format/);

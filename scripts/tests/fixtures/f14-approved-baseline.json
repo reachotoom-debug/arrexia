@@ -1,6 +1,6 @@
 {
   "baseCommit": "d04a697756c577b4212881646df023d691dfb8fb",
-  "provenance": "Schema-only input plus two reviewed invoice prerequisites and the eight October migrations; fresh native PostgreSQL 17.11. No live production catalog claim.",
+  "provenance": "Reviewed October 29 catalog and November 2 follow-up snapshots; exact importer formatting, trigger/helper CRLF, managed auth ownership and invoices_view security_invoker=true reconciled against d04a697 plus all eight October corrections. Snapshot identity/freshness remains an operator prerequisite.",
   "sources": {
     "schemaInputSha256": "b3816d4071422bfa12d745f209e487ee3468fd283298fc5561572c6ccc90540b",
     "oldImporterSha256": "1e48aac488dc855ca3f7dbf2a5a9febb262637f02865756772e74ffffc654412",
@@ -16,7 +16,7 @@
     "20261015153000_users_organizations_write_boundary.sql": "7674b6bcb3bdff1ee17ffe8f289a50fe8854664665a0368bf1f8bc1a1e7d1861",
     "20261015154000_invoice_write_boundary.sql": "ef10ff5c64a0d32ea24d0ade9e59d7897893235314288403ba99615c2d060e4d"
   },
-  "bodyMd5": "82be76bb46c533c4505d774ac8d4e649",
+  "bodyMd5": "d9e51800ef2a859de468f015b8afbb21",
   "owner": "postgres",
   "acl": [
     {
@@ -56,17 +56,24 @@
     "plpgsql"
   ],
   "dependencies": {
-    "relation:clients": "232bc815fbbf682db177559b600fccc8",
-    "relation:invoices": "107144c93d963b9031fc2c01291b74d1",
-    "relation:payments": "70491a9999f5d08748e36a50bfe74fad",
-    "relation:settings": "ee773e13ed06324cec9184867fe7a39c",
-    "function:auth.uid()": "1e07c283abf1a9ec400c30d47f30d538",
+    "relation:clients": "0384342479b68e6fc27478a66c0d9c18",
+    "relation:invoices": "009fcfcbf1a51196006473c6728c4261",
+    "relation:payments": "635ff5fc81f95029884cd68389a9f537",
+    "relation:settings": "49a1fc964c31af47069821d4028ad437",
+    "function:auth.uid()": "08f7ddd6bc6e34529720559f6f195f94",
     "relation:workspaces": "f0f1d2e0843b9502f7733151b7191ee9",
-    "function:auth.role()": "026341bde41d3c7b51ad40e6451aac9e",
-    "relation:invoice_items": "07cd4fefefb7018a59d6122514a3835c",
-    "relation:invoices_view": "22a1bdd2170d10a58fbab8c3eb2b11fe",
+    "function:auth.role()": "2c9695d564872c2e25ccbb962c97a76d",
+    "relation:invoice_items": "b61b45ab773fa39241f989cda620d5ca",
+    "relation:invoices_view": "a9b81ae45ed359bf564c8f8d097d2615",
     "relation:payments_view": "7fd3833166d65233032961badaa8f969",
     "relation:workspace_members": "a849f40266bffc60611109a1c9cc5b20",
-    "function:workspace_business_date(text,timestamp with time zone)": "f2fb86ca3ffb3d237cc24b9f7b00ca1a"
+    "function:workspace_business_date(text,timestamp with time zone)": "445394fa746c3157f73f2aeb24c11ced"
+  },
+  "reviewedEvidence": {
+    "catalogDate": "2026-10-29",
+    "followupDate": "2026-11-02",
+    "legacyApiExecute": false,
+    "prerequisiteVersionNames": "eight exact matches; F14 absent in saved follow-up",
+    "normalization": "CRLF/LF and outer ASCII whitespace only for importer; dependency algorithm unchanged"
   }
 }

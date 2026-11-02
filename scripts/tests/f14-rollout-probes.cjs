@@ -1,3 +1,4 @@
+const {preserveCapturedBodies}=require('./f14-reviewed-baseline.cjs');
 // Only called by the fresh-cluster harness. No application or provider is loaded.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -38,7 +39,7 @@ module.exports = async ({sql,read,q,result,assert,root,psql,psqlArgs,env}) => {
     const s={process,out:'',err:'',closed:false};sessions.push(s);
     process.stdout.on('data',b=>s.out+=b);process.stderr.on('data',b=>s.err+=b);
     process.on('close',code=>{s.closed=true;s.code=code;});process.on('error',e=>{s.err+=e.message;s.closed=true;s.code=-1;});
-    s.send=input=>process.stdin.write(input+'\n');
+    s.send=input=>process.stdin.write(preserveCapturedBodies(input)+'\n');
     s.send(`SET application_name=${q(name)};`);return s;
   }
   const wait=async(predicate,label,limit=15000)=>{
