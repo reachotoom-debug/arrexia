@@ -59,6 +59,91 @@ The earlier default Turbopack build/postbuild passed in `D:\arrexia\reply-next-b
 
 ## Controlled rollout prerequisites and rollback
 
+### Dedicated phase-one runner and read-only preflight
+
+Application checkpoint: `92510678568b983235659787d46983f8892cc784`. Release tooling is additive; invoice/reminder routing, subscription billing, the application migration and all F14 files remain unchanged. Completed application integration/build evidence above is reused.
+
+`scripts/db/build-workspace-reply-runner.cjs` generates a runner or a separate read-only preflight into existing `tmp/`, refusing overwrites. It pins the LF-normalized migration SHA-256 (`80bf302e06093ace64a0810d98f780f25608c64ab48a8a7aff0ca834f04d8378`) and a source-derived approval manifest for the new namespace. The manifest contains only schema/security definitions produced by that unchanged migration in a fresh fixture; no production captures, addresses, tokens or records are included. Do not regenerate it or relax a guard to accept a production mismatch.
+
+The runner verifies/removes only the migration's exact outer `BEGIN` and `COMMIT`. The enclosed DDL executes inside one new transaction, followed by one receipt:
+
+- `version = 20261103090000`
+- `name = workspace_reply_verification`
+- `statements = ARRAY[complete LF-normalized original migration]::text[]`, including its original comments and transaction envelope.
+
+This preserves the repository's manual-release bookkeeping convention (`f14-apply-gated.template.psql:90` and `build-f14-gated-runner.cjs:43`) without invoking its specialized runner or gates. The phase-one runner never creates/repairs the ledger, replays older migrations, changes ownership automatically, grants extra privileges or repairs records.
+
+Supported preconditions are PostgreSQL 17, effective installer `postgres`, UUID workspace primary key, expected non-null membership column types, installer-owned ordinary prerequisite tables with enabled/unforced RLS, and existing API roles with intended isolation. The ledger must be an ordinary table with exactly `version text`, `name text`, `statements text[]`, a valid non-deferrable version primary key, disabled RLS and no enabled user triggers. The installer needs ledger SELECT/INSERT and table-lock capability. Unexpected state stops without grants or repair.
+
+Two states are accepted: `READY` (no new namespace objects or receipt), or `ALREADY_APPLIED` (exact receipt and exact approved schema/security). Partial objects, another version/name, wrong statement text, extra overloads, ownership/ACL drift or an incomplete receipt stop. Already-applied execution performs no DDL/data/history changes. Synthetic witness verified addresses, pending requests and audit history are checked unchanged in rehearsal.
+
+Execution uses a transaction-scoped advisory lock and a ledger SHARE ROW EXCLUSIVE lock, 10-second lock timeout and 120-second statement timeout. Concurrent copies serialize; only one records a receipt. Freeze relevant DDL/ACL/role changes and manual ledger edits during the short operation. Inspect reported database event triggers/default privileges; unfamiliar side effects need review. No payment-import gate, cron pause or session termination is part of this procedure.
+
+Runner rehearsal passed: one builder test and six database test groups, covering 21 scenarios, in `tmp/reply-runner-QySDZx/result.json`. The fresh loopback PostgreSQL 17 cluster used a non-superuser postgres installer, matching ownership relevant to this migration, and the supported ledger schema. It was stopped and retained. Independent connections confirmed the exact committed receipt, data-preserving repeat, serialized concurrent execution and unchanged prior history. Fixture-only event triggers injected failures before receipt and AFTER receipt insertion while the generated runner stayed unchanged; both schema and receipt rolled back. Partial objects, receipt/name/body conflicts, missing receipt, ACL/security/owner/overload drift, audit rewrite rules, custom collation, unsupported ledger state, wrong installer, missing/wrong target and elevated API-role capability all rejected without repair. Successful preflights stayed read-only and completed ROLLBACK. This is runner-only evidence; the earlier 66 actual-app assertions/build remain reused, and no Docker/customer environment was accessed for this rehearsal.
+
+Every operation requires independently approved database name, server-side address and server-side port. The typed `inet` comparison rejects NULL/different addresses and accepts equivalent IPv6 spellings. A connection host/pooler port is not necessarily `inet_server_addr()`/`inet_server_port()`. Obtain the engine identity from the approved existing target capture; do not guess it or copy local fixture values. Target mismatch/missing variables raise SQL errors with nonzero client exit. The preflight uses a repeatable-read READ ONLY transaction, reads catalogs and the relevant ledger receipt only, invokes no application function and ends in ROLLBACK.
+
+### Next operator commands — review and preflight first
+
+Use the exact final release revision from the checkpoint report. These commands are documented, not executed against production by Codex. Keep all generated files/evidence out of Git. The existing `tmp/` directory is used; no release directory or worktree is created.
+
+```bash
+# LOCAL ONLY: require the reviewed revision and no tracked modifications.
+cd /d/arrexia/workspace-reply-verification
+git rev-parse HEAD
+git diff --exit-code
+git diff --cached --exit-code
+REPLY_TAG="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+REPLY_PREFLIGHT="tmp/reply-preflight-${REPLY_TAG}.readonly.psql"
+REPLY_RUNNER="tmp/reply-apply-${REPLY_TAG}.psql"
+node scripts/db/build-workspace-reply-runner.cjs --preflight "$REPLY_PREFLIGHT"
+node scripts/db/build-workspace-reply-runner.cjs --runner "$REPLY_RUNNER"
+sha256sum "$REPLY_PREFLIGHT" "$REPLY_RUNNER"
+cat "$REPLY_PREFLIGHT"
+```
+
+Stop on any builder error/hash mismatch or unexplained tracked change. Review the whole preflight before connecting. Do not use `supabase db push`, the F14 runner, `--single-transaction` or an existing interactive transaction. These files require a fresh password-prompt PostgreSQL 18 `psql -X` process; do not embed passwords or introduce a service-profile requirement.
+
+```bash
+# PRODUCTION READ-ONLY, only after target/access approval. No password in variables.
+read -r -p 'Approved connection host: ' REPLY_HOST
+read -r -p 'Approved connection port: ' REPLY_PORT
+read -r -p 'Approved installer login: ' REPLY_USER
+read -r -p 'Approved database: ' REPLY_DB
+read -r -p 'Approved server-side inet address: ' REPLY_SERVER_ADDR
+read -r -p 'Approved server-side port: ' REPLY_SERVER_PORT
+REPLY_PSQL='/c/Program Files/PostgreSQL/18/bin/psql.exe'
+REPLY_PREFLIGHT_LOG="$(mktemp "tmp/reply-preflight-${REPLY_TAG}.XXXXXX.log")"
+"$REPLY_PSQL" -X -W -h "$REPLY_HOST" -p "$REPLY_PORT" -U "$REPLY_USER" \
+  --dbname="dbname=$REPLY_DB sslmode=require" --set=ON_ERROR_STOP=1 \
+  --set="reply_expected_database=$REPLY_DB" \
+  --set="reply_expected_server_addr=$REPLY_SERVER_ADDR" \
+  --set="reply_expected_server_port=$REPLY_SERVER_PORT" \
+  --output="$REPLY_PREFLIGHT_LOG" --file="$REPLY_PREFLIGHT"
+```
+
+The password prompt and diagnostic notices stay in the terminal; query/transaction results fill a newly created empty log, never prior evidence. Require client exit 0, both read-only checks `on`, final ROLLBACK and `READY`/`ALREADY_APPLIED`. Any failure or mismatch stops. `ALREADY_APPLIED` needs no migration run. A passing preflight is a snapshot, not approval to migrate/deploy.
+
+After preflight review and separate explicit write approval, inspect `cat "$REPLY_RUNNER"`, verify its recorded hash and run the same psql command with `--file="$REPLY_RUNNER"` and a fresh `mktemp` output log. This is **PRODUCTION WRITE**. Require exit 0, `COMMIT` and `REPLY_RUNNER_COMMITTED`, then rerun the entire read-only preflight in a fresh connection/log and require `ALREADY_APPLIED`. Any failure stops rollout. On an uncertain commit acknowledgment, inspect read-only first; never repair/adopt a partial state or retry automatically. No script deploys or enables new routing.
+
+### Candidate, mailbox acceptance and unresolved decisions
+
+Keep existing authorized From/provider behavior and configuration names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, server-only `SUPABASE_SERVICE_ROLE_KEY`/`RESEND_API_KEY`, `NEXT_PUBLIC_APP_URL`, and `ARREXIA_EMAIL_FROM` (or `EMAIL_FROM`). Review existing optional support identity overrides (`ARREXIA_EMAIL_REPLY_TO_SUPPORT`, `ARREXIA_EMAIL_TO_SUPPORT`). No new rollout flag is implemented. Do not change existing billing/collections routing variables.
+
+Use the existing project's protected candidate workflow and record release SHA, deployment ID/URL and source hash. `NEXT_PUBLIC_APP_URL` takes precedence over generated Vercel URLs. With a staged production candidate (`--prod --skip-domain`), `VERCEL_ENV=production` does not select the preview `VERCEL_URL` fallback. Keeping the canonical production origin is correct after promotion, but emailed links cannot prove the unpromoted candidate while that hostname still serves the previous revision.
+
+Required operator decisions before deployment:
+
+1. Choose either an approved isolated preview/candidate environment with a trusted link origin, or private candidate route checks followed by controlled canonical-link acceptance after promotion. Manually moving a fragment to the candidate tests only route behavior; it is not end-to-end verification-link delivery acceptance. Do not change a production-global origin merely to test a candidate.
+2. Confirm how staff access candidate deployment protection while being logged out of Arrexia. A Vercel staff session and an Arrexia session are different. Preserve protection; never put bypass secrets into verification emails or URLs. Confirm the canonical production confirmation route is accessible to intended recipients without an Arrexia account; any protection-policy change needs separate approval.
+3. There is no per-workspace feature flag. Promotion exposes verification management to all eligible owners/admins. Decide whether that exposure is acceptable before the controlled mailbox check, or arrange a separately approved restricted environment first.
+
+Mailbox acceptance must verify a real controlled recipient receives the expected trusted-origin link without tracking rewrites that expose its token; inspect provider click/open tracking and proxy/APM request-body logging controls first. Use a logged-out Arrexia browser: GET changes nothing, explicit POST verifies the already-selected mailbox, repeated/expired/superseded links fail, and owner/admin Settings reflects the result. Check replacement retains the previous verified mailbox until confirmation, cancellation, member denial and private audit events. Do not record bearer URLs/tokens in acceptance logs. Customer invoice/reminder replies still use the existing routing throughout phase one.
+
+Record the actual prior deployed revision before rollout. Application rollback restores that revision while preserving all three verification tables, requests, audit records and the migration receipt. If verification must be suspended, separately authorize blocking its endpoints/RPC and account for in-flight requests; do not invent a configuration switch. Never DROP/CASCADE, delete verification history or rewrite ledger receipts as rollback. Retained schema/data supports later recovery under explicit approval.
+
+The existing enforceable app-path control is the new RPC's service_role EXECUTE grant; revoking it is a separately approved production permission change, not an action performed by this tooling. Coordinate any already-admitted requests and trusted administrative callers. Such a deliberate suspension changes the approved ACL, so a later preflight must reject it as drift; do not rerun the installer to restore access. Reopening needs an explicit reviewed permission action and verification, with the same stored data/history retained.
+
 1. Review the additive migration, service-only ACL, SECURITY DEFINER owner and schema compatibility in an isolated deployment rehearsal. Do not replay historical migrations.
 2. Confirm rate/expiry defaults. Prepare the public trusted HTTPS origin, non-tracked verification delivery and privacy controls. Existing workspaces start with no verified address; there is no backfill.
 3. Apply the additive migration through the approved migration-history workflow **before** deploying the phase-one UI. This document does not authorize production execution.

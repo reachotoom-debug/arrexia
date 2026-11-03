@@ -1,0 +1,1037 @@
+{
+  "migrationSha256": "80bf302e06093ace64a0810d98f780f25608c64ab48a8a7aff0ca834f04d8378",
+  "objects": {
+    "relation:workspace_reply_audit": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": true,
+      "kind": "r",
+      "owner": "postgres",
+      "columns": [
+        [
+          "id",
+          "uuid",
+          true,
+          "",
+          "gen_random_uuid()",
+          null
+        ],
+        [
+          "workspace_id",
+          "uuid",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "request_id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "actor_user_id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "event",
+          "text",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          true,
+          "",
+          "clock_timestamp()",
+          null
+        ]
+      ],
+      "indexes": [
+        [
+          "workspace_reply_audit_pkey",
+          "CREATE UNIQUE INDEX workspace_reply_audit_pkey ON public.workspace_reply_audit USING btree (id)",
+          true,
+          true
+        ]
+      ],
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": [
+        [
+          "workspace_reply_audit_pkey",
+          "PRIMARY KEY (id)",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_audit_workspace_id_fkey",
+          "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+          true,
+          false,
+          false
+        ]
+      ]
+    },
+    "relation:workspace_reply_requests": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": true,
+      "kind": "r",
+      "owner": "postgres",
+      "columns": [
+        [
+          "id",
+          "uuid",
+          true,
+          "",
+          "gen_random_uuid()",
+          null
+        ],
+        [
+          "workspace_id",
+          "uuid",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "address",
+          "text",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "token_hash",
+          "text",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "requested_by",
+          "uuid",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          true,
+          "",
+          "clock_timestamp()",
+          null
+        ],
+        [
+          "expires_at",
+          "timestamp with time zone",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "state",
+          "text",
+          true,
+          "",
+          "'pending'::text",
+          null
+        ],
+        [
+          "delivery",
+          "text",
+          true,
+          "",
+          "'pending'::text",
+          null
+        ],
+        [
+          "consumed_at",
+          "timestamp with time zone",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": [
+        [
+          "workspace_reply_one_pending",
+          "CREATE UNIQUE INDEX workspace_reply_one_pending ON public.workspace_reply_requests USING btree (workspace_id) WHERE (state = 'pending'::text)",
+          true,
+          true
+        ],
+        [
+          "workspace_reply_requests_actor_time",
+          "CREATE INDEX workspace_reply_requests_actor_time ON public.workspace_reply_requests USING btree (requested_by, created_at)",
+          true,
+          true
+        ],
+        [
+          "workspace_reply_requests_pkey",
+          "CREATE UNIQUE INDEX workspace_reply_requests_pkey ON public.workspace_reply_requests USING btree (id)",
+          true,
+          true
+        ],
+        [
+          "workspace_reply_requests_token_hash_key",
+          "CREATE UNIQUE INDEX workspace_reply_requests_token_hash_key ON public.workspace_reply_requests USING btree (token_hash)",
+          true,
+          true
+        ],
+        [
+          "workspace_reply_requests_workspace_time",
+          "CREATE INDEX workspace_reply_requests_workspace_time ON public.workspace_reply_requests USING btree (workspace_id, created_at)",
+          true,
+          true
+        ]
+      ],
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": [
+        [
+          "workspace_reply_requests_address_check",
+          "CHECK (((length(address) <= 320) AND (address !~ '[\r\n]'::text)))",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_check",
+          "CHECK ((expires_at > created_at))",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_delivery_check",
+          "CHECK ((delivery = ANY (ARRAY['pending'::text, 'sent'::text, 'failed'::text, 'uncertain'::text])))",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_pkey",
+          "PRIMARY KEY (id)",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_state_check",
+          "CHECK ((state = ANY (ARRAY['pending'::text, 'superseded'::text, 'cancelled'::text, 'consumed'::text])))",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_token_hash_check",
+          "CHECK ((token_hash ~ '^[a-f0-9]{64}$'::text))",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_token_hash_key",
+          "UNIQUE (token_hash)",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_requests_workspace_id_fkey",
+          "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+          true,
+          false,
+          false
+        ]
+      ]
+    },
+    "relation:workspace_reply_addresses": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": true,
+      "kind": "r",
+      "owner": "postgres",
+      "columns": [
+        [
+          "workspace_id",
+          "uuid",
+          true,
+          "",
+          null,
+          null
+        ],
+        [
+          "verified_address",
+          "text",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "verified_at",
+          "timestamp with time zone",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "pending_request_id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "revision",
+          "bigint",
+          true,
+          "",
+          "0",
+          null
+        ]
+      ],
+      "indexes": [
+        [
+          "workspace_reply_addresses_pkey",
+          "CREATE UNIQUE INDEX workspace_reply_addresses_pkey ON public.workspace_reply_addresses USING btree (workspace_id)",
+          true,
+          true
+        ]
+      ],
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": [
+        [
+          "workspace_reply_addresses_check",
+          "CHECK (((verified_address IS NULL) = (verified_at IS NULL)))",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_addresses_pkey",
+          "PRIMARY KEY (workspace_id)",
+          true,
+          false,
+          false
+        ],
+        [
+          "workspace_reply_addresses_workspace_id_fkey",
+          "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE",
+          true,
+          false,
+          false
+        ]
+      ]
+    },
+    "relation:workspace_reply_audit_pkey": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "relation:workspace_reply_one_pending": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "workspace_id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "relation:workspace_reply_requests_pkey": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "relation:workspace_reply_addresses_pkey": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "workspace_id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "relation:workspace_reply_requests_actor_time": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "requested_by",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "relation:workspace_reply_requests_token_hash_key": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "token_hash",
+          "text",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "relation:workspace_reply_requests_workspace_time": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "DELETE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "INSERT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "MAINTAIN",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "REFERENCES",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "SELECT",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRIGGER",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "TRUNCATE",
+          false
+        ],
+        [
+          "postgres",
+          "postgres",
+          "UPDATE",
+          false
+        ]
+      ],
+      "rls": false,
+      "kind": "i",
+      "owner": "postgres",
+      "columns": [
+        [
+          "workspace_id",
+          "uuid",
+          false,
+          "",
+          null,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "",
+          null,
+          null
+        ]
+      ],
+      "indexes": null,
+      "options": null,
+      "forceRls": false,
+      "policies": null,
+      "triggers": null,
+      "constraints": null
+    },
+    "routine:rpc_workspace_reply(uuid,uuid,text,text,text)": {
+      "acl": [
+        [
+          "postgres",
+          "postgres",
+          "EXECUTE",
+          false
+        ],
+        [
+          "service_role",
+          "postgres",
+          "EXECUTE",
+          false
+        ]
+      ],
+      "owner": "postgres",
+      "effective": [
+        false,
+        false,
+        true
+      ],
+      "definition": "CREATE OR REPLACE FUNCTION public.rpc_workspace_reply(p_workspace uuid, p_actor uuid, p_operation text, p_address text DEFAULT NULL::text, p_token_hash text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_request public.workspace_reply_requests%ROWTYPE;\n  v_route public.workspace_reply_addresses%ROWTYPE;\n  v_now timestamptz;\nBEGIN\n  IF p_operation NOT IN ('status','request','resend','cancel','confirm','delivery_sent','delivery_failed','delivery_uncertain') OR p_operation IS NULL THEN\n    RAISE EXCEPTION 'Invalid reply verification operation' USING ERRCODE='22023';\n  END IF;\n  -- Serialize requester limits across workspaces, then this workspace's lifecycle.\n  IF p_operation IN ('request','resend') THEN\n    PERFORM pg_advisory_xact_lock(hashtextextended('reply-actor:'||p_actor::text,0));\n  END IF;\n  PERFORM pg_advisory_xact_lock(hashtextextended('reply-workspace:'||p_workspace::text,0));\n  IF p_operation <> 'confirm' THEN\n    PERFORM 1 FROM public.workspace_members WHERE workspace_id=p_workspace AND user_id=p_actor AND role IN ('owner','admin') FOR SHARE;\n    IF NOT FOUND THEN RAISE EXCEPTION 'Workspace owner or admin required' USING ERRCODE='42501'; END IF;\n  END IF;\n  v_now := clock_timestamp();\n  IF p_operation='status' THEN\n    SELECT * INTO v_route FROM public.workspace_reply_addresses WHERE workspace_id=p_workspace;\n  ELSE\n    INSERT INTO public.workspace_reply_addresses(workspace_id) VALUES(p_workspace) ON CONFLICT DO NOTHING;\n    SELECT * INTO v_route FROM public.workspace_reply_addresses WHERE workspace_id=p_workspace FOR UPDATE;\n  END IF;\n  SELECT * INTO v_request FROM public.workspace_reply_requests WHERE id=v_route.pending_request_id AND workspace_id=p_workspace;\n  IF p_operation IN ('request','resend') THEN\n    IF p_token_hash IS NULL OR p_token_hash !~ '^[a-f0-9]{64}$' THEN RAISE EXCEPTION 'Invalid verification digest'; END IF;\n    IF EXISTS(SELECT 1 FROM public.workspace_reply_requests WHERE workspace_id=p_workspace AND created_at>v_now-interval '60 seconds')\n      OR (SELECT count(*) FROM public.workspace_reply_requests WHERE workspace_id=p_workspace AND created_at>v_now-interval '1 hour') >= 5\n      OR (SELECT count(*) FROM public.workspace_reply_requests WHERE requested_by=p_actor AND created_at>v_now-interval '1 hour') >= 10\n    THEN RAISE EXCEPTION 'Verification limit reached; try later' USING ERRCODE='P0001'; END IF;\n    IF p_operation='resend' THEN\n      IF v_request.id IS NULL OR v_request.state <> 'pending' THEN RAISE EXCEPTION 'No pending verification'; END IF;\n      p_address := v_request.address;\n    END IF;\n    IF p_address IS NULL OR length(p_address)>320 OR p_address !~ '^[^[:space:]@<>]+@[^[:space:]@<>]+\\.[^[:space:]@<>]+$' THEN RAISE EXCEPTION 'Invalid reply address'; END IF;\n    UPDATE public.workspace_reply_requests SET state='superseded' WHERE workspace_id=p_workspace AND state='pending';\n    INSERT INTO public.workspace_reply_requests(workspace_id,address,token_hash,requested_by,created_at,expires_at)\n      VALUES(p_workspace,p_address,p_token_hash,p_actor,v_now,v_now+interval '24 hours') RETURNING * INTO v_request;\n    UPDATE public.workspace_reply_addresses SET pending_request_id=v_request.id,revision=revision+1 WHERE workspace_id=p_workspace;\n    INSERT INTO public.workspace_reply_audit(workspace_id,request_id,actor_user_id,event) VALUES(p_workspace,v_request.id,p_actor,p_operation);\n  ELSIF p_operation='confirm' THEN\n    IF v_request.id IS NULL OR v_request.token_hash IS DISTINCT FROM p_token_hash OR v_request.state<>'pending' OR v_request.expires_at<=v_now THEN\n      RAISE EXCEPTION 'Verification link is invalid or expired';\n    END IF;\n    UPDATE public.workspace_reply_addresses SET verified_address=v_request.address,verified_at=v_now,pending_request_id=NULL,revision=revision+1 WHERE workspace_id=p_workspace;\n    UPDATE public.workspace_reply_requests SET state='consumed',consumed_at=v_now WHERE id=v_request.id;\n    INSERT INTO public.workspace_reply_audit(workspace_id,request_id,actor_user_id,event) VALUES(p_workspace,v_request.id,NULL,'activated');\n    RETURN jsonb_build_object('confirmed',true);\n  ELSIF p_operation='cancel' THEN\n    UPDATE public.workspace_reply_requests SET state='cancelled' WHERE id=v_request.id AND state='pending';\n    UPDATE public.workspace_reply_addresses SET pending_request_id=NULL,revision=revision+1 WHERE workspace_id=p_workspace;\n    INSERT INTO public.workspace_reply_audit(workspace_id,request_id,actor_user_id,event) VALUES(p_workspace,v_request.id,p_actor,'cancelled');\n    v_request := NULL;\n  ELSIF p_operation LIKE 'delivery_%' THEN\n    -- A late provider response cannot change a superseded request or active address.\n    IF v_request.id IS NOT NULL AND v_request.token_hash=p_token_hash AND v_request.state='pending' THEN\n      UPDATE public.workspace_reply_requests SET delivery=substring(p_operation from 10) WHERE id=v_request.id RETURNING * INTO v_request;\n      INSERT INTO public.workspace_reply_audit(workspace_id,request_id,actor_user_id,event) VALUES(p_workspace,v_request.id,p_actor,p_operation);\n    END IF;\n  END IF;\n  RETURN jsonb_build_object('active',v_route.verified_address,'verifiedAt',v_route.verified_at,\n    'pending',CASE WHEN v_request.id IS NULL THEN NULL ELSE jsonb_build_object('address',v_request.address,'expiresAt',v_request.expires_at,'delivery',v_request.delivery) END);\nEND;\n$function$\n"
+    }
+  }
+}
