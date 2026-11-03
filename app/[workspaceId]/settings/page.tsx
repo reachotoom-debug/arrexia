@@ -1,4 +1,6 @@
 import { requireUser } from "@/lib/auth/server";
+import { loadReplySettings } from "@/lib/email/workspaceReply.server";
+import { WorkspaceReplySettings } from "@/components/settings/WorkspaceReplySettings";
 import { loadWorkspaceSettings } from "@/lib/settings/loadSettings";
 import { getCurrentProfile } from "@/lib/profile/server";
 import { BrandPreview } from "@/components/settings/BrandPreview";
@@ -38,6 +40,7 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
   }
 
   const section = view as SettingsSectionId;
+  const replySettings = section === "email" ? await loadReplySettings(workspaceId) : null;
 
   return (
     <>
@@ -58,16 +61,19 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
         <BrandingInvoiceSettingsForm workspaceId={workspaceId} settings={settings} />
       )}
       {section === "email" && (
-        <EmailSettingsForm
-          workspaceId={workspaceId}
-          settings={settings}
-          resendSenderDisplay={
-            parseEmailSenderDisplay(getEmailSender()) ?? {
-              name: "Arrexia",
-              email: ARREXIA_EMAIL_ADDRESSES.hello,
+        <>
+          {replySettings && <WorkspaceReplySettings workspaceId={workspaceId} {...replySettings} />}
+          <EmailSettingsForm
+            workspaceId={workspaceId}
+            settings={settings}
+            resendSenderDisplay={
+              parseEmailSenderDisplay(getEmailSender()) ?? {
+                name: "Arrexia",
+                email: ARREXIA_EMAIL_ADDRESSES.hello,
+              }
             }
-          }
-        />
+          />
+        </>
       )}
       {section === "reminders" && (
         <RemindersSettingsSection workspaceId={workspaceId} settings={settings} />
