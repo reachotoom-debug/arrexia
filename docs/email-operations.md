@@ -4,13 +4,23 @@ Operational guide for Arrexia sending identity and inbound mail routing. The app
 
 ## Launch sending identity
 
-Application-generated transactional email uses one authenticated From identity:
+Application-generated Resend email selects an authenticated From identity centrally by category:
 
 ```
-Arrexia <hello@arrexia.app>
+General / newsletter / application auth: Arrexia <hello@arrexia.app>
+Support / workspace reply verification / settings test: Arrexia <support@arrexia.app>
+Invoices / subscription billing: Arrexia <billing@arrexia.app>
+Reminders / collections: Arrexia <collections@arrexia.app>
+Sales (reserved identity; no server-side sales workflow): Arrexia <sales@arrexia.app>
 ```
 
 Category-specific Reply-To addresses route replies to the correct team:
+
+Existing Reply-To overrides and mappings are unchanged. Phase-1 verified workspace
+addresses are not yet used for customer reply routing. Workspace custom SMTP From
+behavior is unchanged. Supabase Auth SMTP remains separately configured as hello.
+Frozen billing requests retain their saved From, Reply-To and idempotency key;
+only newly prepared requests select the category identity.
 
 | Category | Reply-To |
 |---|---|
@@ -45,7 +55,10 @@ EMAIL_FROM="Arrexia <hello@arrexia.app>"
 
 Preferred value: `ARREXIA_EMAIL_FROM="Arrexia <hello@arrexia.app>"`.
 
-Production sends fail closed when neither variable is set. Do not add a fallback to `noreply@arrexia.app` or a personal inbox address.
+These variables remain required for legacy uncategorized sender helpers and sandbox
+readiness checks. Categorized application sends use the policy identities above,
+not the hidden global From value. No new category environment variables are needed.
+Do not configure `noreply@arrexia.app` or a personal inbox as the legacy sender.
 
 ## Deployment gate — inbound aliases before Reply-To routing
 
@@ -98,7 +111,7 @@ When a server-side form is added:
 
 - Internal notification → `ARREXIA_EMAIL_TO_GENERAL` or `ARREXIA_EMAIL_TO_SALES`
 - Reply-To → validated submitter email only
-- From → always the authenticated Arrexia transactional identity
+- From → the centrally selected authenticated category identity, never visitor input
 
 Never use a visitor address as the SMTP/Resend `From` header.
 
@@ -115,3 +128,37 @@ Recommended dashboard fields:
 | Reply-To (if supported) | `support@arrexia.app` |
 
 See `docs/authentication-email-branding.md` for template sync and redirect configuration.
+
+
+## Controlled category-From release
+
+1. Review and commit this focused diff separately; record the exact revision. No
+   migration is required; do not reinstall phase-1 verification or F14.
+2. Confirm Resend permits all five policy senders on the already verified domain.
+   Preserve RESEND_API_KEY, all ARREXIA_EMAIL_REPLY_TO_* and ARREXIA_EMAIL_TO_*
+   mappings, custom SMTP settings and Supabase Auth SMTP. Set the legacy
+   ARREXIA_EMAIL_FROM (or EMAIL_FROM) to Arrexia <hello@arrexia.app> if it differs;
+   no hidden current value is assumed here.
+3. Make a clean committed-source candidate using the established existing Vercel
+   project/scope and pinned CLI workflow. Preserve deployment protection. The
+   previous j7yeyy2o9 candidate does not contain this uncommitted correction.
+4. Before sending any controlled verification email, choose and inspect its actual
+   trusted NEXT_PUBLIC_APP_URL. getConfiguredAppUrl prefers that variable; only
+   VERCEL_ENV=preview falls back to VERCEL_URL. A staged production candidate
+   (--prod --skip-domain) otherwise generates https://arrexia.app links, reaching
+   the live application, not its candidate hostname. Current candidate environment
+   values and generated links have not been inspected; the saved candidate log
+   establishes Production classification only. Use a reviewed candidate-specific
+   origin and staff protection access without an Arrexia login, or defer true
+   generated-link acceptance until approved canonical promotion. Never embed a
+   protection-bypass secret in the email URL or disable deployment protection.
+5. With separate permission for real mail, deliver to controlled mailboxes only.
+   Inspect original headers: category From, unchanged Reply-To, SPF/DKIM/DMARC;
+   test logged-out GET/no activation and explicit confirmation POST. Check provider
+   click/open tracking is disabled for verification and no token/URL/body capture
+   in application, analytics or proxy logs. Confirm inbound aliases independently.
+6. Approve and promote that exact inspected candidate, then check domain identity
+   and controlled mailbox behavior. Do not automatically change reply routing.
+   On failure restore the actual prior application revision, preserving verification
+   data/audit history and frozen billing attempts. No migration rollback, queue
+   rewrite, credential change or broad retry is part of this sender correction.

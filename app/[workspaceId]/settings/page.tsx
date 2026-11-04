@@ -6,7 +6,8 @@ import { getCurrentProfile } from "@/lib/profile/server";
 import { BrandPreview } from "@/components/settings/BrandPreview";
 import { WorkspaceProfileForm } from "./_components/WorkspaceProfileForm";
 import { BrandingInvoiceSettingsForm } from "./_components/BrandingInvoiceSettingsForm";
-import { getEmailSender, parseEmailSenderDisplay } from "@/lib/email/getEmailSender";
+import { parseEmailSenderDisplay } from "@/lib/email/getEmailSender";
+import { getEmailIdentity } from "@/lib/email/identityConfig";
 import { ARREXIA_EMAIL_ADDRESSES } from "@/lib/email/addresses";
 import { EmailSettingsForm } from "./_components/EmailSettingsForm";
 import { RemindersSettingsSection } from "./_components/RemindersSettingsSection";
@@ -67,7 +68,7 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
             workspaceId={workspaceId}
             settings={settings}
             resendSenderDisplay={
-              parseEmailSenderDisplay(getEmailSender()) ?? {
+              parseEmailSenderDisplay(getEmailIdentity("general").from) ?? {
                 name: "Arrexia",
                 email: ARREXIA_EMAIL_ADDRESSES.hello,
               }

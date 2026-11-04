@@ -1,4 +1,5 @@
 import "server-only";
+import type { EmailIdentityCategory } from "@/lib/email/identityConfig";
 
 import {
   SANDBOX_RECIPIENT_MISSING_MESSAGE,
@@ -36,6 +37,8 @@ export type EmailAttachment = {
 };
 
 export type SendEmailInput = {
+  /** Application category; never derived from recipient or workspace sender input. */
+  category?: EmailIdentityCategory;
   to: string | string[];
   subject: string;
   html?: string;
@@ -89,12 +92,12 @@ export function validateSandboxRecipient(recipientEmail: string): string | null 
   return formatSandboxRecipientWarning(testRecipientEmail);
 }
 
-/** @deprecated Resend uses getEmailSender() only. Kept for compatibility. */
+/** @deprecated Legacy uncategorized sender helper. Kept for compatibility. */
 export function resolveFromEmail(_options?: { fromEmail?: string | null }): string {
   return parseEmailSenderAddress(getEmailSender()) ?? SANDBOX_FROM_EMAIL;
 }
 
-/** @deprecated Resend uses getEmailSender() only. Kept for compatibility. */
+/** @deprecated Legacy uncategorized sender helper. Kept for compatibility. */
 export function resolveFromAddress(_options?: {
   from?: string;
   fromName?: string | null;
@@ -147,7 +150,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     };
   }
 
-  const sender = resolveResendSender();
+  const sender = resolveResendSender(input.category);
   if (!sender.ok) {
     return { success: false, error: sender.error };
   }

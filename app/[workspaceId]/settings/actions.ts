@@ -263,6 +263,7 @@ export async function testEmailSettings(
     });
 
     const result = await sendEmail({
+      category: "support",
       to: user.email,
       subject,
       text,

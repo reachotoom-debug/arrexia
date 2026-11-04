@@ -8,6 +8,8 @@ import {
 } from "@/lib/email/addresses";
 import { SANDBOX_FROM_EMAIL, normalizeEmailAddress } from "@/lib/email/constants";
 import {
+  getCategoryFrom,
+  type EmailIdentityCategory,
   getTransactionalFrom,
   resolveTransactionalFromIdentity,
 } from "@/lib/email/identityConfig";
@@ -36,9 +38,10 @@ export function logEmailSenderDev(from: string): void {
   console.info("[email] Resend from:", from);
 }
 
-export function resolveResendSender():
+export function resolveResendSender(category?: EmailIdentityCategory):
   | { ok: true; from: string }
   | { ok: false; error: string } {
+  if (category) return { ok: true, from: getCategoryFrom(category) };
   const resolved = resolveTransactionalFromIdentity();
   if (!resolved.ok) {
     return { ok: false, error: resolved.error };

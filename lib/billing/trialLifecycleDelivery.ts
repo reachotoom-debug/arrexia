@@ -183,6 +183,7 @@ export async function deliverTrialLifecycleEmail(
   }
 
   const sendResult = await sendEmailFn({
+    category: "billing",
     to: ownerLookup.owner.email,
     subject: rendered.subject,
     html: rendered.html,

@@ -28,6 +28,15 @@ export type ResolvedEmailIdentity = {
 
 type EmailConfigEnv = Record<string, string | undefined>;
 
+/** Application-owned identities. Global legacy From does not override categories. */
+export function getCategoryFrom(category: EmailIdentityCategory): string {
+  const mailbox = category === "invoice" || category === "billing" ? "billing"
+    : category === "reminder" || category === "collections" ? "collections"
+    : category === "support" ? "support"
+    : category === "sales" ? "sales" : "hello";
+  return `Arrexia <${ARREXIA_EMAIL_ADDRESSES[mailbox]}>`;
+}
+
 const ENV_FROM_KEYS = ["ARREXIA_EMAIL_FROM", "EMAIL_FROM"] as const;
 
 const REPLY_TO_ENV = {
@@ -219,7 +228,7 @@ export function getEmailIdentity(
   env: EmailConfigEnv = process.env,
   nodeEnv: string | undefined = process.env.NODE_ENV
 ): ResolvedEmailIdentity {
-  const from = getTransactionalFrom(env, nodeEnv);
+  const from = getCategoryFrom(category);
 
   switch (category) {
     case "transactional":

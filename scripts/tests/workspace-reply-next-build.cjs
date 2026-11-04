@@ -7,12 +7,13 @@ const env={};for(const key of ['SystemRoot','WINDIR','SystemDrive','COMSPEC','PA
 const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const result={root,compiler:process.argv.includes('--webpack')?'webpack':'default',integrationValidated:false};
 for(const file of ['.env','.env.local','.env.production','.env.production.local']){
- if(fs.existsSync(file))throw Error('Refusing build with an environment file present; values were not read.');
+ if(!process.argv.includes('--copy-source')&&fs.existsSync(file))throw Error('Refusing in-place build with an environment file present; values were not read.');
 }
 let buildRoot=process.cwd();
 if(process.argv.includes('--copy-source')){
  buildRoot=path.join(root,'source');fs.mkdirSync(buildRoot);
- const files=cp.execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z'],{encoding:'utf8',windowsHide:true}).split('\0').filter(Boolean);
+ // Tracked source only: never export untracked evidence or private operator files.
+ const files=cp.execFileSync('git',['ls-files','--cached','-z'],{encoding:'utf8',windowsHide:true}).split('\0').filter(Boolean);
  const manifest=[];
  for(const file of files){
   if(file.startsWith('..')||path.isAbsolute(file))throw Error('Unexpected export path');

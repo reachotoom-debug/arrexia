@@ -37,8 +37,8 @@ export async function loadReplySettings(workspaceId: string): Promise<{ editable
 export async function sendReplyVerification(workspaceId: string, actorId: string, address: string, resend: boolean) {
   return requestReplyVerification({ workspaceId, actorId, address, resend }, {
     origin: getConfiguredAppUrl(), rpc: replyRpc,
-    // Dedicated verification delivery uses the existing authorized central From.
+    // Dedicated verification delivery uses the central support From identity.
     // It does not change workspace SMTP or subscription-billing routing.
-    send: input => sendEmail({ ...input, replyTo: getEmailIdentity("support").replyTo }),
+    send: input => sendEmail({ ...input, category: "support", replyTo: getEmailIdentity("support").replyTo }),
   });
 }

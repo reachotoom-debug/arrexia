@@ -154,6 +154,7 @@ export async function deliverPaidSubscriptionActivatedEmail(
   });
 
   const sendResult = await sendEmailFn({
+    category: "billing",
     to: ownerLookup.owner.email,
     subject: rendered.subject,
     html: rendered.html,

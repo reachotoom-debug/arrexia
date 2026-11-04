@@ -346,6 +346,7 @@ export async function sendInvoiceEmail(options: {
     });
 
     const sendResult = await sendEmail({
+      category: "invoice",
       to: toEmail,
       subject,
       html: bodyHtml,

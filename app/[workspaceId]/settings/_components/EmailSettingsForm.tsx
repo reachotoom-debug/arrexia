@@ -199,7 +199,7 @@ export function EmailSettingsForm({
                   type="email"
                   {...register("fromEmail")}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
-                  placeholder="noreply@example.com"
+                  placeholder="billing@example.com"
                 />
                 {errors.fromEmail && (
                   <p className="mt-1 text-xs text-red-600">{errors.fromEmail.message}</p>
@@ -300,10 +300,9 @@ export function EmailSettingsForm({
         {selectedProvider === "resend" && (
           <div className="rounded-lg bg-blue-50 border border-blue-200 p-4">
             <p className="text-xs text-blue-800">
-              <strong>Resend configuration:</strong> API keys and the sender address are set via
-              environment variables (<code className="font-mono">RESEND_API_KEY</code>,{" "}
-              <code className="font-mono">EMAIL_FROM</code>). The sender above is read-only and
-              applies to all Resend emails. Configure custom From Name / From Email when using SMTP.
+              <strong>Resend senders:</strong> The general sender is shown above. Invoices use
+              billing@arrexia.app, reminders use collections@arrexia.app, and verification and
+              test emails use support@arrexia.app. Configure custom From Name / From Email when using SMTP.
             </p>
           </div>
         )}

@@ -894,6 +894,7 @@ export async function sendReminderForInvoice(
       deliveryAttempted = true;
       if (emailProvider === "resend") {
         const sendResult = await sendEmail({
+          category: "reminder",
           to: toEmail,
           subject,
           html: emailHtml,

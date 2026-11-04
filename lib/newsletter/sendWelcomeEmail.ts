@@ -7,6 +7,7 @@ export async function sendNewsletterWelcomeEmail(to: string): Promise<void> {
   const { html, text } = renderNewsletterWelcomeEmail();
 
   const result = await sendEmail({
+    category: "newsletter",
     to,
     subject: NEWSLETTER_WELCOME_SUBJECT,
     html,

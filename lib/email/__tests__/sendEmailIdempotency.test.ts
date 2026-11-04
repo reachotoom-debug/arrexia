@@ -22,9 +22,16 @@ class FixtureResend {
 runtime._load = function(request, ...args) { return request === "resend" ? { Resend: FixtureResend } : originalLoad.call(this, request, ...args); };
 after(() => { runtime._load = originalLoad; for(const [key,value] of Object.entries(originalEnv)) { if(value === undefined) delete process.env[key]; else process.env[key] = value; } });
 describe("Resend durable request transport", () => {
+  it("selects category From while preserving Reply-To and ignoring caller From", async () => {
+    for (const [category, mailbox] of [["invoice", "billing"], ["reminder", "collections"], ["support", "support"], ["newsletter", "hello"]] as const) {
+      await sendEmail({ category, to: "recipient@example.invalid", subject: "Fixture", text: "Fixture", from: "untrusted@example.invalid", replyTo: "existing@example.invalid" });
+      assert.equal(calls.at(-1)?.payload.from, `Arrexia <${mailbox}@arrexia.app>`);
+      assert.deepEqual(calls.at(-1)?.payload.replyTo, ["existing@example.invalid"]);
+    }
+  });
   it("passes stable provider idempotency and frozen From without rewriting the retry payload", async () => {
     response = { data: { id: "fixture-message" }, error: null };
-    const result = await sendEmail({ to: "owner@example.invalid", subject: "Renewed", text: "A verified renewal", frozenFrom: "Arrexia <frozen@example.invalid>", idempotencyKey: "production:txn_one" });
+    const result = await sendEmail({ category: "billing", to: "owner@example.invalid", subject: "Renewed", text: "A verified renewal", frozenFrom: "Arrexia <frozen@example.invalid>", idempotencyKey: "production:txn_one" });
     assert.equal(result.messageId, "fixture-message");
     assert.equal(calls.at(-1)?.payload.from, "Arrexia <frozen@example.invalid>");
     assert.deepEqual(calls.at(-1)?.options, { idempotencyKey: "production:txn_one" });

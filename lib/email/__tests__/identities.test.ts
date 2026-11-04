@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import "@/lib/test/nodeTestSetup";
 
 import {
   DEFAULT_TRANSACTIONAL_FROM,
@@ -43,6 +44,16 @@ describe("email addresses validation", () => {
 });
 
 describe("email identity configuration", () => {
+  it("uses policy From identities independently of the legacy global From", () => {
+    for (const [category, mailbox] of [["transactional", "hello"], ["auth", "hello"], ["general", "hello"], ["newsletter", "hello"], ["support", "support"], ["sales", "sales"], ["invoice", "billing"], ["billing", "billing"], ["reminder", "collections"], ["collections", "collections"]] as const) {
+      assert.equal(getEmailIdentity(category, { ARREXIA_EMAIL_FROM: "Arrexia <noreply@example.invalid>" }, "production").from, `Arrexia <${mailbox}@arrexia.app>`);
+    }
+  });
+  it("preserves configured category Reply-To and recipient routing", () => {
+    const identity = getEmailIdentity("invoice", { ARREXIA_EMAIL_REPLY_TO_BILLING: "replies@example.invalid", ARREXIA_EMAIL_TO_BILLING: "internal@example.invalid" }, "production");
+    assert.equal(identity.replyTo, "replies@example.invalid");
+    assert.equal(identity.internalRecipient, "internal@example.invalid");
+  });
   it("uses central transactional From identity", () => {
     const env = { EMAIL_FROM: "Arrexia <hello@arrexia.app>" };
     assert.equal(getTransactionalFrom(env, "development"), "Arrexia <hello@arrexia.app>");
@@ -110,6 +121,15 @@ describe("email identity configuration", () => {
 });
 
 describe("email send wiring contracts", () => {
+  it("assigns categories at existing sending boundaries without changing SMTP", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const [file, category] of [["lib/invoices/send-email.ts", "invoice"], ["lib/reminders/send.ts", "reminder"], ["lib/newsletter/sendWelcomeEmail.ts", "newsletter"], ["lib/email/workspaceReply.server.ts", "support"], ["app/[workspaceId]/settings/actions.ts", "support"], ["lib/billing/trialLifecycleDelivery.ts", "billing"], ["lib/billing/paidLifecycleDelivery.ts", "billing"]]) {
+      assert.ok(readFileSync(file, "utf8").includes(`category: "${category}"`), file);
+    }
+    const reminders = readFileSync("lib/reminders/send.ts", "utf8");
+    assert.match(reminders, /transporter\.sendMail\(\{\s*from: fromEmail/);
+    assert.match(reminders, /replyTo: collectionsReplyTo/);
+  });
   it("invoice send uses central billing Reply-To", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("lib/invoices/send-email.ts", "utf8");

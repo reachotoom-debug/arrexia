@@ -136,7 +136,7 @@ export default function EmailSettingsForm({
               type="email"
               {...register("from_email")}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
-              placeholder="noreply@yourcompany.com"
+              placeholder="billing@yourcompany.com"
             />
             {errors.from_email && (
               <p className="mt-1 text-xs text-red-600">
