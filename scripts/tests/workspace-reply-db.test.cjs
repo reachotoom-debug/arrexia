@@ -29,9 +29,32 @@ before(()=>{
   sql(`create role anon;create role authenticated;create role service_role nologin;create table public.workspaces(id uuid primary key);create table public.workspace_members(workspace_id uuid,user_id uuid,role text);insert into public.workspaces values('${w}'),('${other}');insert into public.workspace_members values('${w}','${owner}','owner'),('${w}','${admin}','admin'),('${w}','${member}','member');`);
   sql(fs.readFileSync('supabase/migrations/20261103090000_workspace_reply_verification.sql','utf8'));
  }
+ const verificationBefore=sql("select md5(pg_get_functiondef('public.rpc_workspace_reply(uuid,uuid,text,text,text)'::regprocedure));");
+ const financialBefore=schemaPath?sql(fs.readFileSync('scripts/tests/fixtures/f14-baseline-catalog.sql','utf8')):null;
+ sql(fs.readFileSync('supabase/migrations/20261105090000_workspace_customer_reply_routing.sql','utf8'));
+ a.equal(sql("select md5(pg_get_functiondef('public.rpc_workspace_reply(uuid,uuid,text,text,text)'::regprocedure));"),verificationBefore);
+ if(schemaPath)a.equal(sql(fs.readFileSync('scripts/tests/fixtures/f14-baseline-catalog.sql','utf8')),financialBefore);
  console.log('Verified fresh loopback fixture; role service_role; evidence '+root);
 });
 after(()=>{if(started)execFileSync(exe('pg_ctl'),['-D',data,'-m','fast','-w','stop'],{env,stdio:'ignore',windowsHide:true});});
+test('delivery read interface exposes only active workspace routing without broadening access',()=>{
+ reset();
+ const route=workspace=>JSON.parse(sql(`set role service_role;select coalesce(public.rpc_customer_reply_address('${workspace}'),'null'::jsonb);`).split('\n').at(-1));
+ a.deepEqual(route(w),{workspace_id:w,address:null});
+ run('request');a.equal(route(w).address,null);run('confirm');
+ sql(`insert into public.workspace_reply_addresses(workspace_id,verified_address,verified_at) values('${other}','other@example.test',now());`);
+ a.equal(route(w).address,'verified@example.test');a.equal(route(other).address,'other@example.test');
+ a.match(sql(`begin read only;set local role service_role;select public.rpc_customer_reply_address('${w}');rollback;`),/verified@example.test/);
+ sql("update public.workspace_reply_requests set created_at=now()-interval '2 minutes';");
+ run('request',hash(2),owner,w,'pending@example.test');a.equal(route(w).address,'verified@example.test');
+ run('cancel');a.equal(route(w).address,'verified@example.test');
+ a.equal(route('00000000-0000-0000-0000-000000000099'),null);
+ for(const role of ['anon','authenticated'])a.throws(()=>sql(`set role ${role};select public.rpc_customer_reply_address('${w}');`));
+ a.throws(()=>sql('set role service_role;select verified_address from public.workspace_reply_addresses;'));
+ const meta=JSON.parse(sql("select json_build_object('owner',pg_get_userbyid(proowner),'definer',prosecdef,'volatility',provolatile,'settings',proconfig) from pg_proc where oid='public.rpc_customer_reply_address(uuid)'::regprocedure;"));
+ a.equal(meta.owner,'postgres');a.equal(meta.definer,true);a.equal(meta.volatility,'s');a.deepEqual(meta.settings,['search_path=pg_catalog, public']);
+ a.equal(sql("select has_function_privilege('anon','public.rpc_customer_reply_address(uuid)','execute') or has_function_privilege('authenticated','public.rpc_customer_reply_address(uuid)','execute');"),'f');
+});
 test('authorization and private storage deny member, other workspace and direct API access',()=>{
  reset();for(const actor of [member,'00000000-0000-0000-0000-000000000099'])for(const op of ['status','request','resend','cancel','delivery_sent'])a.throws(()=>run(op,hash(1),actor));
  a.throws(()=>run('request',hash(1),owner,other));

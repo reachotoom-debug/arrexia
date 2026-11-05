@@ -11,7 +11,7 @@ import {
 } from "@/lib/reminders/render";
 import { logAuditEvent } from "@/lib/audit/log";
 import { resolveEmailProvider, sendEmail } from "@/lib/email/sendEmail";
-import { getEmailIdentity } from "@/lib/email/identities";
+import { resolveCustomerReplyTo } from "@/lib/email/customerReply.server";
 import { renderReminderEmail, sanitizeReminderMainMessage } from "@/lib/email/templates";
 import { formatCurrency } from "@/lib/format/currency";
 import { getWorkspaceOrganizationId } from "@/lib/workspaces/getWorkspaceOrganizationId";
@@ -852,7 +852,21 @@ export async function sendReminderForInvoice(
   const fromName = emailSettings?.from_name || settings?.from_name || "Arrexia";
   const toEmail = client.email!;
 
-  const collectionsReplyTo = getEmailIdentity("collections").replyTo;
+  // Resolve before quota reservation and the permanent delivery claim. A failed
+  // lookup has not attempted delivery and must remain safely retryable.
+  let collectionsReplyTo: string;
+  try {
+    collectionsReplyTo = await resolveCustomerReplyTo(invoice.workspace_id, "reminder");
+  } catch {
+    const errorMessage = "Customer reply routing is unavailable. Try again later.";
+    const { reminderId } = await recordReminderOutcome({
+      status: "failed", invoiceId: invoice.id, clientId: client.id,
+      ruleId: ruleId ?? null, templateId: resolvedTemplateId, subject, body: emailText,
+      sentAt: new Date().toISOString(), scheduledAt: ruleBoundOccurrenceScheduledDate,
+      errorMessage, skipReason: null, organizationId: invoice.organization_id || null,
+    });
+    return { success: false, status: "failed", errorMessage, reminderId, reminderLogId: reminderId };
+  }
   let reminderReservation: TrialUsageReservation | null = null;
 
   try {

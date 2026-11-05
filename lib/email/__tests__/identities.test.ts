@@ -130,16 +130,16 @@ describe("email send wiring contracts", () => {
     assert.match(reminders, /transporter\.sendMail\(\{\s*from: fromEmail/);
     assert.match(reminders, /replyTo: collectionsReplyTo/);
   });
-  it("invoice send uses central billing Reply-To", async () => {
+  it("invoice send resolves its loaded workspace Reply-To", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("lib/invoices/send-email.ts", "utf8");
-    assert.match(src, /getEmailIdentity\("invoice"\)\.replyTo/);
+    assert.match(src, /resolveCustomerReplyTo\(invoice.workspace_id, "invoice"\)/);
   });
 
-  it("reminder send uses central collections Reply-To", async () => {
+  it("reminder send resolves its loaded workspace Reply-To", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("lib/reminders/send.ts", "utf8");
-    assert.match(src, /getEmailIdentity\("collections"\)\.replyTo/);
+    assert.match(src, /resolveCustomerReplyTo\(invoice.workspace_id, "reminder"\)/);
   });
 
   it("newsletter send uses central identity Reply-To", async () => {

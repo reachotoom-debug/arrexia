@@ -17,7 +17,7 @@ import { buildInvoiceBranding } from "@/app/[workspaceId]/invoices/_utils/brandi
 import { hydratePrintableInvoice } from "@/lib/invoices/hydratePrintableInvoice";
 
 import { sendEmail } from "@/lib/email/sendEmail";
-import { getEmailIdentity } from "@/lib/email/identities";
+import { resolveCustomerReplyTo } from "@/lib/email/customerReply.server";
 import { formatCurrency } from "@/lib/format/currency";
 import { renderInvoiceEmail } from "@/lib/email/templates";
 import { ensurePublicInvoiceUrl } from "@/lib/invoices/ensurePublicAccessToken";
@@ -160,6 +160,8 @@ export async function sendInvoiceEmail(options: {
     }
 
 
+
+    const replyTo = await resolveCustomerReplyTo(invoice.workspace_id, "invoice");
 
     const { data: settings, error: settingsError } = await supabase
 
@@ -351,7 +353,7 @@ export async function sendInvoiceEmail(options: {
       subject,
       html: bodyHtml,
       text: bodyText,
-      replyTo: getEmailIdentity("invoice").replyTo,
+      replyTo,
       attachments: [
 
         {

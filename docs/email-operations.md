@@ -16,8 +16,10 @@ Sales (reserved identity; no server-side sales workflow): Arrexia <sales@arrexia
 
 Category-specific Reply-To addresses route replies to the correct team:
 
-Existing Reply-To overrides and mappings are unchanged. Phase-1 verified workspace
-addresses are not yet used for customer reply routing. Workspace custom SMTP From
+Existing Reply-To overrides and mappings remain the fallback for workspaces without
+an active verified address. The unreleased workspace-routing cutover uses that
+address for invoices and reminders; see `workspace-customer-reply-routing.md` for
+the required migration and application release order. Workspace custom SMTP From
 behavior is unchanged. Supabase Auth SMTP remains separately configured as hello.
 Frozen billing requests retain their saved From, Reply-To and idempotency key;
 only newly prepared requests select the category identity.

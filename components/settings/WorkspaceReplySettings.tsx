@@ -16,8 +16,8 @@ export function WorkspaceReplySettings({ workspaceId, state, editable, unavailab
   }
   return <section aria-labelledby="customer-replies-heading" className="my-8 w-full max-w-5xl rounded-lg border bg-background p-4 text-foreground space-y-4">
     <h2 id="customer-replies-heading" className="text-lg font-semibold">Customer reply address</h2>
-    <p>Phase 1: customer invoice and reminder emails still use existing routing. Verification prepares this address for a separate rollout; it does not change sending today.</p>
-    {unavailable ? <p role="status">Reply verification settings are unavailable. Existing routing is unchanged.</p>
+    <p>Customer reply routing requires the routing migration and application release. Once both are installed, new invoice emails and manual or automatic reminders use your workspace’s verified address for customer replies, including reminders sent through custom SMTP. Without a verified address, invoices use the configured billing Reply-To and reminders use the configured collections Reply-To (normally billing@arrexia.app and collections@arrexia.app). Sender addresses are unchanged.</p>
+    {unavailable ? <p role="status">Reply settings are unavailable. Customer email sending stops if its reply destination cannot be checked; it does not silently fall back.</p>
       : editable ? <>
         <p className="break-all">Verified address: {state.active ?? "No verified address"}</p>
         {state.verifiedAt && <p>Verified at: <time dateTime={state.verifiedAt}>{state.verifiedAt}</time></p>}

@@ -1,0 +1,54 @@
+// Real sending functions and resolver; fake database, PDF and outbound providers.
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {createRequire}=require('node:module'),path=require('node:path');
+const deps=createRequire(path.resolve('package.json')),ts=deps('typescript');
+const quiet={log(){},info(){},debug(){},warn(){},error(){}};
+function load(file,stubs={}){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{module,exports:module.exports,require:n=>n in stubs?stubs[n]:deps(n),console:quiet,Buffer,URL,Date,process,setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout},{filename:file});return module.exports;}
+const w='00000000-0000-0000-0000-000000000001',other='00000000-0000-0000-0000-000000000002';
+function fixture(workspace=w,provider='resend'){
+ const f={workspace,provider,sends:[],claims:new Set(),routeCalls:[],routeFail:false,addresses:{[w]:'one@example.test',[other]:'two@example.test'},history:[]};
+ const admin={rpc:async(name,input)=>{a.equal(name,'rpc_customer_reply_address');f.routeCalls.push(input);if(f.routeFail)return {data:null,error:{message:'PRIVATE'}};return {data:{workspace_id:input.p_workspace,address:f.addresses[input.p_workspace]},error:null};}};
+ const routing=load('lib/email/customerReply.server.ts',{'server-only':{},'@/lib/supabase/admin':{supabaseAdmin:()=>admin}});
+ f.db={rpc:async(name,input)=>{a.equal(name,'claim_reminder_delivery');const key=input.p_workspace_id+input.p_invoice_id;if(f.claims.has(key))return {data:false,error:null};f.claims.add(key);return {data:true,error:null};},from(table){
+  let inserted=false,query={};const chain={select(){return chain;},eq(k,v){query[k]=v;return chain;},is(){return chain;},gt(){return chain;},order(){return chain;},insert(row){inserted=true;f.history.push(row);return chain;},
+   result(){if(inserted)return {data:{id:'history'},error:null};let data=table==='invoices'||table==='invoices_view'?{id:'invoice',workspace_id:workspace,organization_id:'org',client_id:'client',invoice_number:'INV-TEST',base_status:'sent',status:'sent',due_date:'2026-10-01',issue_date:'2026-09-01',total:100,amount:100,paid:0,outstanding:100,currency:'USD',clients:{id:'client',name:'Synthetic',email:'customer@example.test'}}
+   :table==='clients'?{id:'client',name:'Synthetic',email:'customer@example.test',is_active:true,archived_at:null}
+   :table==='settings'?{timezone:'UTC',email_provider:provider}
+   :table==='workspaces'?{name:'Synthetic'}
+   :table==='workspace_email_settings'?{smtp_host:'smtp.example.invalid',smtp_port:587,from_email:'custom@example.test',from_name:'Custom workspace',use_tls:true}:[];
+   if((table==='invoices'||table==='invoices_view')&&query.workspace_id!==workspace)data=null;return {data,error:null};},
+   async single(){return chain.result();},async maybeSingle(){return chain.result();},then(resolve,reject){return Promise.resolve(chain.result()).then(resolve,reject);}};return chain;}};
+ const stubs={
+  '@/lib/supabase/server':{supabaseServer:async()=>f.db},
+  '@/lib/email/customerReply.server':routing,
+  '@/lib/email/sendEmail':{resolveEmailProvider:()=>provider,sendEmail:async input=>{f.sends.push(input);return {success:true,messageId:'fake-id'};}},
+  '@/lib/audit/log':{logAuditEvent:async()=>{}},
+  '@/lib/billing/entitlementGuard':{assertManualReminderQuotaAvailable:async()=>{},assertAutomatedReminderExecutionEntitlement:async()=>({ok:true}),reserveManualEmailReminderSlot:async()=>null,reserveAutomatedReminderSlot:async()=>({ok:true,reservation:null}),releaseTrialUsageReservation:async()=>{},finalizeTrialUsageReservation:async()=>{}},
+  '@/lib/workspaces/getWorkspaceOrganizationId':{getWorkspaceOrganizationId:async()=> 'org'},
+  '@/lib/invoices/ensurePublicAccessToken':{ensurePublicInvoiceUrl:async()=> 'https://example.invalid/invoice'},
+  '@/lib/reminders/ruleTemplate':{resolveGenericManualTemplate:async()=>({resolvedTemplateId:null,templateData:null}),fetchRuleBoundTemplate:async()=>({ok:true,template:{subject:'Fixture',body:'Fixture reminder'},rule:{trigger_type:'after_due',offset_days:1},reminderTemplateId:'template',logTemplateId:'template'})},
+  '@/lib/reminders/ruleOccurrenceGuard':{checkRuleOccurrenceDuplicateBeforeSend:async()=>({blocked:false,scheduledDate:'2026-11-05'}),loadRuleOccurrenceHistory:async()=>[]},
+  nodemailer:{createTransport:()=>({sendMail:async input=>{f.sends.push(input);return {messageId:'fake-smtp'};}})},
+  './pdf':{generateInvoicePdf:async()=>Buffer.from('fake pdf')},
+  '@/app/[workspaceId]/invoices/_utils/branding':{buildInvoiceBranding:()=>({fromName:'Synthetic',logoUrl:null})},
+  '@/lib/invoices/hydratePrintableInvoice':{hydratePrintableInvoice:()=>({})},
+ };
+ f.invoice=load('lib/invoices/send-email.ts',stubs).sendInvoiceEmail;
+ f.reminder=load('lib/reminders/send.ts',stubs).sendReminderForInvoice;
+ return f;
+}
+test('actual invoice sender scopes routing to its loaded workspace; lookup failure prevents provider',async()=>{
+ for(const workspace of [w,other]){const f=fixture(workspace);a.equal((await f.invoice({workspaceId:workspace,invoiceId:'invoice',toEmail:'customer@example.test'})).success,true);a.equal(f.sends[0].replyTo,f.addresses[workspace]);a.equal(f.sends[0].category,'invoice');
+ f.sends=[];f.routeFail=true;a.equal((await f.invoice({workspaceId:workspace,invoiceId:'invoice',toEmail:'customer@example.test'})).success,false);a.equal(f.sends.length,0);
+ const before=f.routeCalls.length;await f.invoice({workspaceId:workspace===w?other:w,invoiceId:'invoice',toEmail:'customer@example.test'});a.equal(f.routeCalls.length,before);}
+});
+test('actual manual/automatic Resend and custom SMTP reminders use active workspace replies',async()=>{
+ for(const workspace of [w,other])for(const provider of ['resend','smtp'])for(const source of ['manual','auto_cron']){const f=fixture(workspace,provider);const result=await f.reminder({workspaceId:workspace,invoiceId:'invoice',source,ruleId:source==='auto_cron'?'rule':null,supabase:f.db});a.equal(result.status,'sent',JSON.stringify(result));a.equal(f.sends.length,1);a.equal(f.sends[0].replyTo,f.addresses[workspace]);if(provider==='smtp')a.equal(f.sends[0].from,'Custom workspace <custom@example.test>');else a.equal(f.sends[0].category,'reminder');}
+});
+test('failed routing leaves no permanent claim; retry may send once, changed routing cannot replay attempt',async()=>{
+ for(const provider of ['resend','smtp']){const f=fixture(w,provider),input={workspaceId:w,invoiceId:'invoice',supabase:f.db};f.routeFail=true;const result=await f.reminder(input);a.equal(result.status,'failed');a.match(result.errorMessage,/reply routing/);a.equal(f.sends.length,0);a.equal(f.claims.size,0);
+ f.routeFail=false;a.equal((await f.reminder(input)).status,'sent');const sent=JSON.stringify(f.sends[0]);f.addresses[w]='replacement@example.test';a.equal((await f.reminder(input)).skipReason,'delivery_already_claimed');a.equal(f.sends.length,1);a.equal(JSON.stringify(f.sends[0]),sent);}
+});
+test('explicitly missing active destination preserves invoice and reminder fallbacks',async()=>{
+ const f=fixture();f.addresses[w]=null;await f.invoice({workspaceId:w,invoiceId:'invoice',toEmail:'customer@example.test'});await f.reminder({workspaceId:w,invoiceId:'invoice',supabase:f.db});a.equal(f.sends[0].replyTo,'billing@arrexia.app');a.equal(f.sends[1].replyTo,'collections@arrexia.app');
+});

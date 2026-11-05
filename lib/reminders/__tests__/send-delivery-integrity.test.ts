@@ -8,6 +8,7 @@ const originalLoad = runtime._load;
 const requireSender = Module.createRequire(__filename);
 let sends = 0;
 const mocks: Record<string, unknown> = {
+  '@/lib/email/customerReply.server': { resolveCustomerReplyTo: async () => 'verified@example.test' },
   '@/lib/email/sendEmail': { resolveEmailProvider: () => 'resend', sendEmail: async () => { sends++; return { success: true, messageId: 'accepted' }; } },
   '@/lib/audit/log': { logAuditEvent: async () => undefined },
   '@/lib/billing/entitlementGuard': {

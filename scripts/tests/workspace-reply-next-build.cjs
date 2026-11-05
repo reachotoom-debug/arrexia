@@ -14,6 +14,13 @@ if(process.argv.includes('--copy-source')){
  buildRoot=path.join(root,'source');fs.mkdirSync(buildRoot);
  // Tracked source only: never export untracked evidence or private operator files.
  const files=cp.execFileSync('git',['ls-files','--cached','-z'],{encoding:'utf8',windowsHide:true}).split('\0').filter(Boolean);
+ // Explicit new source files may be included before a review commit. Never sweep
+ // untracked evidence into an export or stage files just to make a build pass.
+ for(const arg of process.argv.filter(v=>v.startsWith('--extra-source='))){
+  const file=arg.slice('--extra-source='.length);
+  if(!/^(app|lib|components)\/[A-Za-z0-9_./\[\]-]+\.(ts|tsx|js|jsx)$/.test(file)||file.split('/').some(p=>p==='..'||p.startsWith('.'))||!fs.statSync(file).isFile())throw Error('Invalid explicit source export path');
+  if(!files.includes(file))files.push(file);
+ }
  const manifest=[];
  for(const file of files){
   if(file.startsWith('..')||path.isAbsolute(file))throw Error('Unexpected export path');

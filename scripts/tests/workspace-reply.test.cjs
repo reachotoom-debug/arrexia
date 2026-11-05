@@ -24,12 +24,12 @@ test('reject invalid addresses and unsafe origins before reservation or provider
  for(const address of ['bad','a@example.test\r\nBcc:x@example.test'])await a.rejects(()=>requestReplyVerification({workspaceId:'w',actorId:'a',address,resend:false},{origin:'https://example.test',rpc:unavailable,send:unavailable}));
  await a.rejects(()=>requestReplyVerification({workspaceId:'w',actorId:'a',address:'a@example.test',resend:false},{origin:'http://evil.test',rpc:unavailable,send:unavailable}));
 });
-test('settings render active, pending, empty, read-only and phase-one guidance',()=>{
+test('settings render active, pending, empty, read-only and live routing guidance',()=>{
  const React=deps('react'),render=deps('react-dom/server').renderToStaticMarkup;
  const {WorkspaceReplySettings}=load('components/settings/WorkspaceReplySettings.tsx',{'@/app/[workspaceId]/settings/reply-actions':{requestReplyAddress(){},resendReplyAddress(){},cancelReplyAddress(){}}});
  for(const [state,editable] of [[{active:null,pending:null},true],[{active:'old@example.test',pending:{address:'new@example.test',expiresAt:'2026-11-04T00:00:00Z',delivery:'failed'}},true],[{active:null,pending:null},false]]){
   const html=render(React.createElement(WorkspaceReplySettings,{workspaceId:'w',state,editable}));
-  a.match(html,/existing routing/);if(state.active)a.match(html,/old@example.test/);else if(editable)a.match(html,/No verified address/);
+  a.match(html,/Once both are installed/);a.match(html,/verified address for customer replies/);a.match(html,/configured billing Reply-To/);a.match(html,/configured collections Reply-To/);a.doesNotMatch(html,/Phase 1|separate rollout/);if(state.active)a.match(html,/old@example.test/);else if(editable)a.match(html,/No verified address/);
   if(state.pending){a.match(html,/new@example.test/);a.match(html,/Resend/);a.match(html,/Cancel/);a.match(html,/failed/);}
   if(!editable)a.doesNotMatch(html,/<form/);
  }
