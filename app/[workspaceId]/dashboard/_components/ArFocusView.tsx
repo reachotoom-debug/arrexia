@@ -50,8 +50,9 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
           iconBgColor="bg-red-100"
         />
         <KPI
-          label="High-Priority Overdue"
+          label="Age/Amount Review Exposure"
           value={fmtAggregate(data.arFocus.highRiskExposure)}
+          description="Overdue ≥60 days or ≥5,000 outstanding in invoice currency; not an aging band or credit-risk tier"
           icon={Target}
           iconBgColor="bg-red-100"
         />
@@ -63,14 +64,14 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
         />
       </div>
 
-      {/* Where to Collect First */}
+      {/* Overdue aging bands */}
       <div className="grid grid-cols-1 gap-6">
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Where to Collect First</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Overdue aging bands</h3>
               <p className="text-xs text-slate-600 mt-1">
-                Prioritized overdue invoices based on age and amount; these are collection priorities, not credit-risk assessments
+                Bands describe overdue days only; collection ordering and escalation remain separate.
               </p>
             </div>
           </div>
@@ -83,7 +84,7 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700">
-                  High Priority
+                  60+ days overdue
                 </span>
               </div>
               <div className="text-xs text-red-800 mb-1">
@@ -101,7 +102,7 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700">
-                  Medium Priority
+                  15–59 days overdue
                 </span>
               </div>
               <div className="text-xs text-amber-800 mb-1">
@@ -119,7 +120,7 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="inline-flex items-center rounded-full bg-yellow-100 px-2.5 py-0.5 text-xs font-medium text-yellow-700">
-                  Low Priority
+                  1–14 days overdue
                 </span>
               </div>
               <div className="text-xs text-yellow-800 mb-1">

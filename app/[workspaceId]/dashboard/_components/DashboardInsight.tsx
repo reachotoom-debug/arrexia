@@ -65,8 +65,8 @@ function getDashboardInsight(summary: DashboardSummaryPremium, isMultiCurrency: 
   ) {
     return {
       level: "critical",
-      title: "Most of your outstanding is high-priority.",
-      detail: "Start with these invoices in Collections.",
+      title: "Most overdue exposure meets the age/amount review rule.",
+      detail: "Overdue ≥60 days or ≥5,000 outstanding in invoice currency. Review Collections for the collection order.",
     };
   }
 
@@ -88,7 +88,7 @@ function getDashboardInsight(summary: DashboardSummaryPremium, isMultiCurrency: 
     return {
       level: "warning",
       title: "Overdue balance is elevated.",
-      detail: `${(overdueRatio * 100).toFixed(0)}% of outstanding is overdue. Use Collections to work medium-priority invoices earlier.`,
+      detail: `${(overdueRatio * 100).toFixed(0)}% of outstanding is overdue. Use Collections to review overdue invoices.`,
     };
   }
 
@@ -117,7 +117,7 @@ function getDashboardInsight(summary: DashboardSummaryPremium, isMultiCurrency: 
   return {
     level: "neutral",
     title: "Steady AR performance.",
-    detail: "No major changes in overdue or collections this period. Keep monitoring your high-priority invoices.",
+    detail: "No major changes in overdue or collections this period. Keep monitoring your overdue invoices.",
   };
 }
 
@@ -178,7 +178,7 @@ export function DashboardInsight({ summary, workspaceId, isMultiCurrency = false
           Overdue: {formatCurrencyAmount(totals.overdueAmount, workspaceCurrency)}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full border border-slate-100 bg-white px-3 py-1 text-[11px] font-medium text-slate-500">
-          High-risk: {formatCurrencyAmount(totals.highRiskExposure, workspaceCurrency)}
+          Age/amount review: {formatCurrencyAmount(totals.highRiskExposure, workspaceCurrency)}
         </span>
         <Link
           href={`/${workspaceId}/collections`}

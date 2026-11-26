@@ -1,3 +1,4 @@
+import { applyOverdueAgingFilter, getOverdueAgingBand, OVERDUE_AGING_LABELS, LEGACY_PRIORITY_FILTER_NOTICE } from "@/lib/collections/overdueAging";
 import { readCollectionPopulation } from "@/lib/collections/readCollectionPopulation";
 import { requireWorkspace } from "@/lib/auth/server";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -71,7 +72,7 @@ type CollectionsPageProps = {
 // COLLECTIONS BEHAVIOR:
 // - Excludes: archived invoices, void invoices, draft invoices, invoices with outstanding <= 0
 // - Excludes invoices for inactive or archived clients (matches Reminders eligibility rules)
-// - Shares risk filter logic with Invoices Smart Risk views (risk_level, is_overdue, outstanding > 0)
+// - Shares aging filters with Invoices; legacy URL keys remain bookmark-compatible.
 async function getCollectionsData(
   workspaceId: string,
   risk: RiskFilter,
@@ -128,7 +129,7 @@ async function getCollectionsData(
     .is("client_archived_at", null);
 
   if (risk !== "all") {
-    baseQuery = baseQuery.eq("risk_level", risk);
+    baseQuery = applyOverdueAgingFilter(baseQuery, risk);
   }
 
   const from = (page - 1) * pageSize;
@@ -209,7 +210,7 @@ async function getCollectionsData(
       outstandingByCurrency,
       outstandingLabel: exposureLabel.value,
       outstandingDetail: exposureLabel.detail,
-      mode: risk === "all" ? "All priorities" : risk === "high" ? "High priority" : risk === "medium" ? "Medium priority" : "Low priority",
+      mode: risk === "all" ? "All overdue ages" : OVERDUE_AGING_LABELS[risk],
       sentInvoiceCount: sentInvoiceCount ?? 0,
     },
   };
@@ -304,10 +305,10 @@ export default async function CollectionsPage({
     collectionsData;
 
   const riskOptions = [
-    { id: "high", label: "High priority" },
-    { id: "medium", label: "Medium priority" },
-    { id: "low", label: "Low priority" },
-    { id: "all", label: "All priorities" },
+    { id: "high", label: "60+ days overdue" },
+    { id: "medium", label: "15–59 days overdue" },
+    { id: "low", label: "1–14 days overdue" },
+    { id: "all", label: "All overdue ages" },
   ];
 
   const buildRiskUrl = (riskId: string) => {
@@ -325,10 +326,11 @@ export default async function CollectionsPage({
 
   return (
     <div className="w-full min-w-0 space-y-4 md:space-y-6">
+      {risk !== "all" && <p role="note" className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{LEGACY_PRIORITY_FILTER_NOTICE}</p>}
       <CommandBar>
         <PageHeader
           title="Collections"
-          description={`Monitor overdue exposure. Collection priority is not credit risk. Default: ${COLLECTION_ORDER_DESCRIPTION}`}
+          description={`Monitor overdue exposure. Aging labels describe overdue days, not credit risk. Default: ${COLLECTION_ORDER_DESCRIPTION}`}
           secondaryActions={
             <Link
               href={`/${workspaceId}/actions`}
@@ -402,12 +404,12 @@ export default async function CollectionsPage({
           detail={summary.outstandingDetail}
         />
         <SummaryMetric
-          label="Priority segment"
+          label="Overdue age"
           value={summary.mode}
           icon={ShieldAlert}
           iconClassName="text-amber-600"
           iconBackgroundClassName="bg-amber-50"
-          detail={risk !== "all" ? "Filtered portfolio segment" : "All overdue priority levels"}
+          detail={risk !== "all" ? "Filtered portfolio segment" : "All overdue ages"}
         />
       </section>
 
@@ -433,19 +435,19 @@ export default async function CollectionsPage({
                 : {
                     title:
                       risk === "low"
-                        ? "No low risk overdue invoices"
+                        ? "No invoices 1–14 days overdue"
                         : risk === "medium"
-                        ? "No medium risk overdue invoices"
+                        ? "No invoices 15–59 days overdue"
                         : risk === "high"
-                        ? "No high risk overdue invoices"
+                        ? "No invoices 60+ days overdue"
                         : CAUGHT_UP_COLLECTIONS_EMPTY.title,
                     message:
                       risk === "low"
-                        ? "No low risk invoices found. Try selecting a different risk level."
+                        ? "No invoices in this aging band. Try another overdue age."
                         : risk === "medium"
-                        ? "No medium risk invoices found. Try selecting a different risk level."
+                        ? "No invoices in this aging band. Try another overdue age."
                         : risk === "high"
-                        ? "No high risk invoices found. Try selecting a different risk level."
+                        ? "No invoices in this aging band. Try another overdue age."
                         : CAUGHT_UP_COLLECTIONS_EMPTY.message,
                     actionLabel:
                       risk === "all" && !neverHadReceivables
@@ -482,7 +484,7 @@ export default async function CollectionsPage({
                 <table className={TABLE_BASE}>
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
-                      <th className={`hidden lg:table-cell ${TABLE_TH}`}>Priority</th>
+                      <th className={`hidden lg:table-cell ${TABLE_TH}`}>Overdue age</th>
                       <th className={`min-w-[11rem] ${TABLE_TH} text-left`}>Client / Invoice</th>
                       <th className={clsx(TABLE_TH, TABLE_TH_RIGHT, "whitespace-nowrap")}>
                         Outstanding
@@ -514,10 +516,10 @@ export default async function CollectionsPage({
                             <span
                               className={clsx(
                                 "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset",
-                                getRiskBadgeClasses(inv.risk_level)
+                                getRiskBadgeClasses(getOverdueAgingBand({ overdueDays: Number(inv.overdue_days), outstanding: Number(inv.outstanding), isOverdue: inv.is_overdue, status: inv.base_status }))
                               )}
                             >
-                              {getRiskLabel(inv.risk_level)}
+                              {getRiskLabel(getOverdueAgingBand({ overdueDays: Number(inv.overdue_days), outstanding: Number(inv.outstanding), isOverdue: inv.is_overdue, status: inv.base_status }))}
                             </span>
                           </td>
 
@@ -526,10 +528,10 @@ export default async function CollectionsPage({
                               <span
                                 className={clsx(
                                   "mt-0.5 inline-flex shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset lg:hidden",
-                                  getRiskBadgeClasses(inv.risk_level)
+                                  getRiskBadgeClasses(getOverdueAgingBand({ overdueDays: Number(inv.overdue_days), outstanding: Number(inv.outstanding), isOverdue: inv.is_overdue, status: inv.base_status }))
                                 )}
                               >
-                                {getRiskLabel(inv.risk_level)}
+                                {getRiskLabel(getOverdueAgingBand({ overdueDays: Number(inv.overdue_days), outstanding: Number(inv.outstanding), isOverdue: inv.is_overdue, status: inv.base_status }))}
                               </span>
                               <div className="min-w-0">
                                 <div className="font-medium text-slate-900 break-words">

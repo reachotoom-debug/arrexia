@@ -1,3 +1,4 @@
+import { applyOverdueAgingFilter, LEGACY_PRIORITY_FILTER_NOTICE, resolveInvoiceAgingView } from "@/lib/collections/overdueAging";
 import { loadInvoiceListKpiSummary, type InvoiceListKpiSummary } from "@/lib/invoices/invoiceListKpiSummary";
 import { formatKpiMoneyTotals } from "@/lib/format/kpiMoney";
 import { requireWorkspace } from "@/lib/auth/server";
@@ -47,6 +48,8 @@ const INVOICE_PAGE_SIZE = 10;
 type SmartViewQuery<T> = {
   eq: (column: string, value: unknown) => T;
   gt: (column: string, value: unknown) => T;
+  gte: (column: string, value: unknown) => T;
+  lte: (column: string, value: unknown) => T;
 };
 
 function applySmartViewFilter<T extends SmartViewQuery<T>>(
@@ -58,13 +61,13 @@ function applySmartViewFilter<T extends SmartViewQuery<T>>(
   }
 
   if (view === "smart-high-risk") {
-    return query.eq("risk_level", "high").eq("display_status", "overdue").gt("outstanding", 0);
+    return applyOverdueAgingFilter(query, "high");
   }
   if (view === "smart-medium-risk") {
-    return query.eq("risk_level", "medium").eq("display_status", "overdue").gt("outstanding", 0);
+    return applyOverdueAgingFilter(query, "medium");
   }
   if (view === "smart-low-risk") {
-    return query.eq("risk_level", "low").eq("display_status", "overdue").gt("outstanding", 0);
+    return applyOverdueAgingFilter(query, "low");
   }
 
   return query;
@@ -240,6 +243,8 @@ type InvoiceRow = {
   outstanding: number | null;
   display_status: InvoiceStatus;
   risk_level: string | null;
+  overdue_days?: number;
+  archived_at?: string | null;
   [key: string]: unknown; // kept for archived branch compatibility
 };
 
@@ -302,7 +307,8 @@ async function loadInvoices(
   const supabase = await supabaseServer();
 
   // Parse query parameters with defaults
-  const { page, pageSize, status, view, search, sort, dir } = parseInvoicesQuery(searchParams);
+  const { page, pageSize, status, view: parsedView, search, sort, dir } = parseInvoicesQuery(searchParams);
+  const view = resolveInvoiceAgingView(status, parsedView);
   const rawSort = Array.isArray(searchParams.sort) ? searchParams.sort[0] : searchParams.sort;
   const hasExplicitSort = Boolean(rawSort && rawSort.trim().length > 0);
   const from = (page - 1) * pageSize;
@@ -668,6 +674,8 @@ async function loadInvoices(
         outstanding: null,
         display_status: normalizeDisplayStatus(status) as InvoiceStatus,
         risk_level: null,
+        overdue_days: 0,
+        archived_at: invoice.archived_at as string | null,
         client_name,
         currency: (invoice.currency as string | null | undefined) ?? null,
       };
@@ -685,6 +693,8 @@ async function loadInvoices(
         outstanding: (invoice.outstanding as number | null | undefined) ?? null,
         display_status: invoice.display_status as InvoiceStatus,
         risk_level: (invoice.risk_level as string | null | undefined) ?? null,
+        overdue_days: Number(invoice.overdue_days ?? 0),
+        archived_at: null,
         client_name,
         currency: (invoice.currency as string | null | undefined) ?? null,
       };
@@ -717,9 +727,9 @@ const statusFilters = [
 ] as const;
 
 const SMART_INVOICE_VIEWS = [
-  { id: "smart-high-risk", label: "Smart: High risk overdue" },
-  { id: "smart-medium-risk", label: "Smart: Medium risk" },
-  { id: "smart-low-risk", label: "Smart: Low risk" },
+  { id: "smart-high-risk", label: "60+ days overdue" },
+  { id: "smart-medium-risk", label: "15–59 days overdue" },
+  { id: "smart-low-risk", label: "1–14 days overdue" },
 ];
 
 const INVOICE_VIEW_PRESETS = [
@@ -851,7 +861,7 @@ export default async function InvoicesPage({
       displayStatusNormalized,
       risk_level: risk,
       risk: risk || "none",
-      archived_at: null,
+      archived_at: invoice.archived_at ?? null,
     };
   });
 
@@ -940,6 +950,12 @@ export default async function InvoicesPage({
       <InvoicesPreferencesGate />
       <InvoicesViewPills>
       <div className="w-full min-w-0 space-y-4 md:space-y-6">
+      {viewParam.startsWith("smart-") && (
+        <p role="note" className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{LEGACY_PRIORITY_FILTER_NOTICE}</p>
+      )}
+      {isArchivedView && String(resolvedSearchParams.view ?? "").startsWith("smart-") && (
+        <p role="note" className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Overdue aging filters do not apply to archived invoices. Showing archived invoices without an aging band.</p>
+      )}
       {isInvoiceLimitReached ? <PlanLimitBanner code="PLAN_LIMIT_INVOICES" /> : null}
       <CommandBar>
         <PageHeader
@@ -1132,6 +1148,7 @@ export default async function InvoicesPage({
                 outstanding: inv.outstanding,
                 currency: inv.currency,
                 risk: (inv.risk || "none") as "high" | "medium" | "low" | "none",
+                overdueDays: inv.overdue_days ?? 0,
                 archived_at: inv.archived_at ?? null,
               }))}
               workspaceId={workspaceId}

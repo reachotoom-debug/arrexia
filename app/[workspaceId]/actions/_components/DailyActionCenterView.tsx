@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Fragment } from "react";
+import { InvoiceRiskBadge } from "@/components/invoices/InvoiceRiskBadge";
 import { COLLECTION_ORDER_DESCRIPTION, collectionRecommendation } from "@/lib/collections/priority";
 import { RecentlyContacted } from "./RecentlyContacted";
 import {
@@ -247,13 +248,13 @@ export function DailyActionCenterView({
             detail="Eligibility does not mean scheduled or sent"
           />
           <SummaryMetric
-            label="High-priority customers"
+            label="Age/amount review: clients"
             value={String(summary.highRiskCustomerCount)}
             icon={ShieldAlert}
             iconClassName="text-rose-600"
             iconBackgroundClassName="bg-rose-50"
             detail={
-              summary.highRiskCustomerCount === 1 ? "Client to prioritize" : "Clients to prioritize"
+              "Overdue ≥60 days or ≥5,000 outstanding in invoice currency"
             }
           />
           <SummaryMetric
@@ -326,11 +327,7 @@ export function DailyActionCenterView({
                         <span className="font-medium tabular-nums text-slate-700">
                           #{item.priorityWithinCurrency ?? priorityOffset + index + 1}
                         </span>
-                        {item.isHighRisk ? (
-                          <span className="inline-flex w-fit rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 ring-1 ring-inset ring-red-200">
-                            High priority
-                          </span>
-                        ) : null}
+                        <InvoiceRiskBadge overdueDays={item.overdueDays} outstanding={item.outstanding} isOverdue={item.overdueDays > 0} />
                         {collectionRecommendation(item.overdueDays, item.outstanding) ? (
                           <span className="text-xs font-semibold text-red-800" title={collectionRecommendation(item.overdueDays, item.outstanding)!}>Escalate</span>
                         ) : null}

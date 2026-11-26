@@ -1,5 +1,6 @@
 import { computeOutstandingByCurrency } from "@/lib/actions/collectionActivity";
 import { formatMoney } from "@/lib/utils/format-money";
+import { OVERDUE_AGING_LABELS } from "./overdueAging";
 
 /** Escalation rule: recommend escalate when both thresholds are met. Amount is compared in the invoice currency; no conversion applied. */
 export const COLLECTIONS_ESCALATION_MIN_OVERDUE_DAYS = 30;
@@ -77,11 +78,11 @@ export function getRiskBadgeClasses(riskLevel: string | null | undefined): strin
 export function getRiskLabel(riskLevel: string | null | undefined): string {
   switch (riskLevel) {
     case "high":
-      return "High priority";
+      return OVERDUE_AGING_LABELS.high;
     case "medium":
-      return "Medium priority";
+      return OVERDUE_AGING_LABELS.medium;
     case "low":
-      return "Low priority";
+      return OVERDUE_AGING_LABELS.low;
     default:
       return "—";
   }

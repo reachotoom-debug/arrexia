@@ -34,9 +34,9 @@ export function DashboardKpiRow({
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-4">
       <KPI
-        title="High-Priority Overdue"
+        title="Age/Amount Review Exposure"
         value={fmt(totals.highRiskExposure)}
-        subtext="Age/amount heuristic · not credit risk"
+        subtext="Overdue ≥60 days or ≥5,000 in invoice currency"
         intent="danger"
         icon={AlertTriangle}
       />

@@ -14,7 +14,7 @@ function fixture(){
     reminders:[{id:'contact',workspace_id:WS,invoice_id:'zz-brightwave',rule_id:null,status:'sent',channel:'email',sent_at:'2026-10-25T09:00:00Z'}],
     reminder_rules:[],invoice_delivery_logs:[]};
   const supabase={from(table){a.ok(table in tables,table);let filters=[],order=null,single=false,range=null;const q={
-    select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},gt(k,v){filters.push(r=>r[k]>v);return q},is(k,v){filters.push(r=>(r[k]??null)===v);return q},
+    select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},gt(k,v){filters.push(r=>r[k]>v);return q},gte(k,v){filters.push(r=>r[k]>=v);return q},lte(k,v){filters.push(r=>r[k]<=v);return q},is(k,v){filters.push(r=>(r[k]??null)===v);return q},
     not(k,op,v){a.equal(op,'is');filters.push(r=>(r[k]??null)!==v);return q},in(k,v){filters.push(r=>v.includes(r[k]));return q},
     order(k){order=k;return q},range(start,end){range=[start,end];return q},maybeSingle(){single=true;return q},
     then(resolve,reject){let data=tables[table].filter(r=>filters.every(f=>f(r)));const count=data.length;
@@ -36,7 +36,7 @@ test('Action Center loader retains successful contact outside today queue and ne
   a.equal(result.recentContacts[0].nextEligibleDate,null);
   a.ok(f.reads.filter(r=>r.table==='invoices_view').every(r=>!r.ids.includes('zz-other-workspace')));
 });
-test('Collections actual page ranks complete filtered population before pagination, retaining risk filters',async()=>{
+test('Collections ranks complete aging-filtered population before pagination, retaining workspace scope',async()=>{
   const f=fixture();let authorized=null;
   const Page=load('app/[workspaceId]/collections/page.tsx',{
     '@/lib/auth/server':{requireWorkspace:async id=>{authorized=id}},
@@ -53,5 +53,8 @@ test('Collections actual page ranks complete filtered population before paginati
   const second=render(await Page({params:Promise.resolve({workspaceId:WS}),searchParams:Promise.resolve({page:'2'})}));
   a.doesNotMatch(second,/INV-0114/);a.match(second,/KITE-/);
   const medium=render(await Page({params:Promise.resolve({workspaceId:WS}),searchParams:Promise.resolve({risk:'medium'})}));
-  a.doesNotMatch(medium,/INV-0114|KITE-/);
+  a.match(medium,/Saved priority links now select overdue aging bands using days only/);
+  a.match(medium,/INV-0114|15–59 days overdue/);a.doesNotMatch(medium,/KITE-/);
+  const oldest=render(await Page({params:Promise.resolve({workspaceId:WS}),searchParams:Promise.resolve({risk:'high'})}));
+  a.match(oldest,/KITE-|60\+ days overdue/);a.doesNotMatch(oldest,/INV-0114|PRIVATE_OTHER_WORKSPACE/);
 });

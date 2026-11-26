@@ -23,23 +23,22 @@ test('public invoice describes a statement descriptor without implying card chec
   const html = render(fixtures().public);
   assert.match(html,/Statement descriptor:/); assert.doesNotMatch(html,/Card \/ Stripe|Pay by card/);
 });
-test('priority badges expose existing rules to keyboard and screen reader users', () => {
+test('aging badges expose overdue bands to keyboard and screen reader users', () => {
   const { InvoiceRiskBadge } = load('components/invoices/InvoiceRiskBadge.tsx');
-  for (const [risk,rule] of [['high',/60.*5,000/],['medium',/15.*59/],['low',/1.*14/]]) {
-    const html = render(h(InvoiceRiskBadge,{risk}));
+  for (const [overdueDays,rule] of [[60,/60\+ days overdue/],[15,/15–59 days overdue/],[1,/1–14 days overdue/]]) {
+    const html = render(h(InvoiceRiskBadge,{overdueDays,outstanding:8200,isOverdue:true}));
     assert.match(html,/tabIndex="0"|tabindex="0"/); assert.match(html,/aria-describedby=/); assert.match(html,rule);
-    assert.match(html,/Invoice is overdue/);
-    if (risk === 'high') assert.match(html,/overdue and \(60\+ days overdue or 5,000\+ outstanding in the invoice currency\)/);
-    else assert.match(html,/high-priority rule does not apply/);
+    assert.match(html,/Based only on overdue days/);
+    assert.doesNotMatch(html,/High priority|Medium priority|Low priority|5,000/);
   }
-  assert.equal(render(h(InvoiceRiskBadge,{risk:'none'})), '');
+  assert.equal(render(h(InvoiceRiskBadge,{overdueDays:0,outstanding:8200,isOverdue:false})), '');
 });
-test('priority key states the overdue prerequisite, currency and precedence', () => {
+test('aging key explains collectible status exclusions and separates escalation', () => {
   const html = render(fixtures().priorities);
-  assert.match(html,/Only overdue invoices receive a priority/);
-  assert.match(html,/High: overdue and \(60\+ days overdue or 5,000\+ outstanding in the invoice currency\)/);
-  assert.match(html,/Otherwise, ~ Medium: 15–59 days overdue/);
-  assert.match(html,/otherwise, • Low: 1–14 days overdue/);
+  assert.match(html,/Only active, outstanding overdue invoices/);
+  assert.match(html,/1–14 days overdue, 15–59 days overdue, or 60\+ days overdue/);
+  assert.match(html,/Due-today, not-yet-due, paid and archived invoices have no overdue band/);
+  assert.match(html,/Collection ordering and escalation are separate/);
 });
 test('eligible reminder recommendation does not claim an email is scheduled', () => {
   const { resolveRecommendedAction } = load('lib/actions/resolveRecommendedAction.ts');

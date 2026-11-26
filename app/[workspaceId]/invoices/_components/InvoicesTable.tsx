@@ -67,6 +67,7 @@ interface Invoice {
   outstanding: number;
   currency: string;
   risk: "high" | "medium" | "low" | "none";
+  overdueDays?: number;
   archived_at: string | null;
 }
 
@@ -151,8 +152,8 @@ export function InvoicesTable({
           isArchivedView={isArchivedView}
         />
         <details className="my-2 text-xs text-slate-600">
-          <summary className="w-fit cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-blue-600">Invoice priority key</summary>
-          <p className="mt-1">Only overdue invoices receive a priority. ! High: overdue and (60+ days overdue or 5,000+ outstanding in the invoice currency). Otherwise, ~ Medium: 15–59 days overdue; otherwise, • Low: 1–14 days overdue. High takes precedence. These labels do not indicate a dispute or a payment prediction.</p>
+          <summary className="w-fit cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-blue-600">Overdue aging key</summary>
+          <p className="mt-1">Only active, outstanding overdue invoices receive an aging label: 1–14 days overdue, 15–59 days overdue, or 60+ days overdue. Balance does not select the band. Due-today, not-yet-due, paid and archived invoices have no overdue band. Collection ordering and escalation are separate; these labels are not credit-risk tiers or payment predictions.</p>
         </details>
         <div className="mt-2 space-y-2 md:hidden">
           {invoices.map((inv) => {
@@ -177,14 +178,16 @@ export function InvoicesTable({
                 title={
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate">{inv.invoice_number ?? "—"}</span>
-                    <InvoiceRiskBadge risk={inv.risk} />
                   </span>
                 }
                 subtitle={inv.client_name ?? "—"}
                 meta={
-                  <span className="text-xs text-slate-600">
+                  <span className="flex flex-col items-start gap-1 text-xs text-slate-600">
+                    <InvoiceRiskBadge overdueDays={inv.overdueDays ?? 0} outstanding={inv.outstanding} isOverdue={inv.displayStatusNormalized === "overdue"} archivedAt={inv.archived_at} />
+                    <span>
                     Issue {formatListDate(inv.issue_date)} · Due {formatListDate(inv.due_date)} ·{" "}
                     {paidRatio}% paid
+                    </span>
                   </span>
                 }
                 amount={
@@ -320,7 +323,7 @@ export function InvoicesTable({
                   <td className={`${TABLE_TD} text-sm font-semibold text-slate-900 whitespace-nowrap`}>
                     <div className="flex flex-nowrap items-center gap-2">
                       {inv.invoice_number ?? "—"}
-                      <InvoiceRiskBadge risk={inv.risk} />
+                      <InvoiceRiskBadge overdueDays={inv.overdueDays ?? 0} outstanding={inv.outstanding} isOverdue={inv.displayStatusNormalized === "overdue"} archivedAt={inv.archived_at} />
                     </div>
                   </td>
                   <td className={`${TABLE_CELL_TEXT_COL} ${TABLE_TD} text-sm font-medium text-slate-900`}>

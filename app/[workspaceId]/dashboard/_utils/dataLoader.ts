@@ -1,3 +1,4 @@
+import { getOverdueAgingBand } from "@/lib/collections/overdueAging";
 import { readAllPages } from "@/lib/db/readAllPages";
 import { compareCollectionPriority } from "@/lib/collections/priority";
 import { buildPaymentMonthlySeries, formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
@@ -44,6 +45,7 @@ type RiskBuckets = { high: RiskBucket; medium: RiskBucket; low: RiskBucket };
 function computeRiskBuckets(
   rows: Array<{
     riskLevel: "high" | "medium" | "low" | null;
+    overdueDays: number;
     isOverdue: boolean;
     outstanding: number;
     clientIsActive?: boolean;
@@ -58,13 +60,12 @@ function computeRiskBuckets(
   };
 
   for (const r of rows) {
-    // Risk buckets are defined by invoices_view fields only:
-    // - risk_level (classification)
-    // - is_overdue (overdue status)
-    // - outstanding (exposure amount)
+    // Presentation buckets use canonical overdue days, never amount thresholds.
+    // Legacy high/medium/low keys remain for consumers; internal risk_level is retained.
     if (!r.isOverdue) continue;
     if (!(r.outstanding > 0)) continue;
-    if (!r.riskLevel) continue;
+    const band = getOverdueAgingBand({ overdueDays: r.overdueDays, outstanding: r.outstanding, isOverdue: r.isOverdue });
+    if (!band) continue;
 
     if (opts.mode === "collections") {
       // Collections exposure: only active, non-archived clients + non-archived invoices.
@@ -72,8 +73,8 @@ function computeRiskBuckets(
       if (r.clientArchivedAt != null) continue;
     }
 
-    buckets[r.riskLevel].invoiceCount += 1;
-    buckets[r.riskLevel].amount += r.outstanding;
+    buckets[band].invoiceCount += 1;
+    buckets[band].amount += r.outstanding;
   }
 
   return buckets;
@@ -345,10 +346,10 @@ export async function getDashboardData(
     if (current.highRiskAmount > 0) {
       const deltaText = highRiskDelta !== null ? ` (${highRiskDelta > 0 ? "+" : ""}${formatPercent(highRiskDelta!)})` : "";
       return {
-        title: "High-risk invoices need attention",
-        message: `${current.highRiskCount} high-risk invoice${current.highRiskCount !== 1 ? "s" : ""} with ${formatCurrency(current.highRiskAmount, { currency: currencyCode })} exposure${deltaText}.`,
+        title: "Age/amount review invoices need attention",
+        message: `${current.highRiskCount} invoice${current.highRiskCount !== 1 ? "s" : ""} meeting the retained age/amount review heuristic with ${formatCurrency(current.highRiskAmount, { currency: currencyCode })} exposure${deltaText}; not a credit-risk tier.`,
         severity: "warning",
-        primaryMetricLabel: "High-Risk Exposure",
+        primaryMetricLabel: "Age/Amount Review Exposure",
         primaryMetricValue: formatCurrency(current.highRiskAmount, { currency: currencyCode }),
         deltaLabel: highRiskDelta !== null ? "Change" : undefined,
         deltaValue: highRiskDelta !== null ? formatPercent(highRiskDelta) : undefined,
@@ -1261,7 +1262,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
       collectedLabel: "All time",
       outstandingLabel: "Open balance",
       overdueLabel: "Overdue",
-      highRiskLabel: "High-risk overdue",
+      highRiskLabel: "Age/amount review · not an aging band",
       dsoLabel: "Avg invoice terms · 3 months",
     },
   };
