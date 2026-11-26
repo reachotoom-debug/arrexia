@@ -1,4 +1,4 @@
-import { readAllPages } from "@/lib/db/readAllPages";
+import { readCollectionPopulation } from "@/lib/collections/readCollectionPopulation";
 import { requireWorkspace } from "@/lib/auth/server";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@/lib/onboarding/workspaceOnboardingState";
 import { formatMoney } from "@/lib/utils/format-money";
 import Link from "next/link";
+import { Fragment } from "react";
 import {
   DollarSign,
   FileWarning,
@@ -54,6 +55,7 @@ import {
 import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 import { resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 import { loadWorkspaceTimeZone } from "@/lib/settings/loadSettings";
+import { COLLECTION_ORDER_DESCRIPTION, collectionRecommendation, compareCollectionPriority } from "@/lib/collections/priority";
 
 const COLLECTIONS_PAGE_SIZE = 10;
 
@@ -114,9 +116,7 @@ async function getCollectionsData(
         risk_level,
         outstanding,
         currency,
-        issue_date,
-        due_date,
-        notes
+        due_date
       `,
       { count: "exact" }
     )
@@ -132,32 +132,22 @@ async function getCollectionsData(
   }
 
   const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
-
-  if (risk === "all") {
-    baseQuery = baseQuery
-      .order("issue_date", { ascending: false, nullsFirst: false })
-      .order("due_date", { ascending: false, nullsFirst: false });
-  } else if (risk === "high") {
-    baseQuery = baseQuery
-      .order("outstanding", { ascending: false, nullsFirst: false })
-      .order("overdue_days", { ascending: false, nullsFirst: false });
-  } else {
-    baseQuery = baseQuery
-      .order("overdue_days", { ascending: false, nullsFirst: false })
-      .order("outstanding", { ascending: false, nullsFirst: false });
-  }
-  baseQuery = baseQuery.order("id", { ascending: true });
-
-  const { data: invoiceData, error, count } = await baseQuery.range(from, to);
+  // The escalation predicate cannot be ordered as a PostgREST expression.
+  // Sort the entire filtered population before pagination, never just one page.
+  const { data: invoiceData, error } = await readCollectionPopulation((start, end) => baseQuery
+    .order("id", { ascending: true }).range(start, end));
 
   if (error) {
     console.error("[Collections] failed to load invoices", { workspaceId, risk, error });
     throw error;
   }
 
-  const invoices = invoiceData ?? [];
-  const totalCount = count ?? 0;
+  const rankedInvoices = (invoiceData ?? []).sort((a, b) => compareCollectionPriority(
+    { id: a.id, currency: a.currency, outstanding: Number(a.outstanding), overdueDays: Number(a.overdue_days) },
+    { id: b.id, currency: b.currency, outstanding: Number(b.outstanding), overdueDays: Number(b.overdue_days) }
+  ));
+  const invoices = rankedInvoices.slice(from, from + pageSize);
+  const totalCount = rankedInvoices.length;
 
   const clientIds = [...new Set(invoices.map((inv) => inv.client_id).filter(Boolean))];
   const clientsMap = new Map<
@@ -198,34 +188,11 @@ async function getCollectionsData(
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
-  let outstandingByCurrency: Array<{ currency: string; amount: number }> = [];
-  try {
-    let metricsQuery = supabase
-      .from("invoices_view")
-      .select("outstanding, currency")
-      .eq("workspace_id", workspaceId)
-      .eq("is_overdue", true)
-      .is("archived_at", null)
-      .gt("outstanding", 0)
-      .eq("client_is_active", true)
-      .is("client_archived_at", null);
-
-    if (risk !== "all") {
-      metricsQuery = metricsQuery.eq("risk_level", risk);
-    }
-
-    const { data: exposureRows } = await readAllPages((from, to) => metricsQuery.order("id", { ascending: true }).range(from, to));
-    outstandingByCurrency = computePortfolioExposureByCurrency(
-      (exposureRows ?? []).map((row) => ({
-        outstanding: Number(row.outstanding ?? 0),
-        currency: row.currency,
-      })),
-      defaultCurrency
-    );
-  } catch (metricsError) {
-    console.error("[Collections] failed to calculate outstanding total", { workspaceId, metricsError });
-    throw new Error("Collections totals unavailable: incomplete financial dataset");
-  }
+  // Same complete filtered population and unchanged per-currency calculation.
+  const outstandingByCurrency = computePortfolioExposureByCurrency(
+    rankedInvoices.map(row => ({ outstanding: Number(row.outstanding ?? 0), currency: row.currency })),
+    defaultCurrency
+  );
 
   const exposureLabel = formatPortfolioExposureLabel(outstandingByCurrency, defaultCurrency);
 
@@ -361,7 +328,7 @@ export default async function CollectionsPage({
       <CommandBar>
         <PageHeader
           title="Collections"
-          description="Monitor overdue exposure. Collection priority uses age and amount, not credit risk. Default order: newest invoices first."
+          description={`Monitor overdue exposure. Collection priority is not credit risk. Default: ${COLLECTION_ORDER_DESCRIPTION}`}
           secondaryActions={
             <Link
               href={`/${workspaceId}/actions`}
@@ -530,7 +497,7 @@ export default async function CollectionsPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {invoices.map((inv) => {
+                    {invoices.map((inv, index) => {
                       const client = inv.client;
                       const overdueDays = Number(inv.overdue_days ?? 0);
                       const outstanding = Number(inv.outstanding ?? 0);
@@ -538,7 +505,11 @@ export default async function CollectionsPage({
                       const escalate = shouldRecommendEscalation(overdueDays, outstanding);
 
                       return (
-                        <tr key={inv.id} className={TABLE_ROW}>
+                        <Fragment key={inv.id}>
+                        {(index === 0 || inv.currency !== invoices[index - 1].currency) && (
+                          <tr className="bg-slate-50"><th colSpan={6} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold text-slate-700">{currency}</th></tr>
+                        )}
+                        <tr className={TABLE_ROW}>
                           <td className={`hidden lg:table-cell ${TABLE_TD} text-sm`}>
                             <span
                               className={clsx(
@@ -614,7 +585,7 @@ export default async function CollectionsPage({
                           <td className={`hidden xl:table-cell ${TABLE_TD} text-sm`}>
                             {escalate ? (
                               <span
-                                title={`Collection priority, not credit risk. Escalate when overdue ≥ ${COLLECTIONS_ESCALATION_MIN_OVERDUE_DAYS} days and outstanding ≥ ${COLLECTIONS_ESCALATION_MIN_OUTSTANDING} in invoice currency. Ask the account owner to review the invoice and contact the client directly.`}
+                                title={`Collection priority, not credit risk. Escalate when overdue ≥ ${COLLECTIONS_ESCALATION_MIN_OVERDUE_DAYS} days and outstanding ≥ ${COLLECTIONS_ESCALATION_MIN_OUTSTANDING} in invoice currency. ${collectionRecommendation(Number(inv.overdue_days), Number(inv.outstanding))}`}
                                 className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 ring-1 ring-inset ring-red-200"
                               >
                                 Escalate
@@ -642,6 +613,7 @@ export default async function CollectionsPage({
                             />
                           </td>
                         </tr>
+                        </Fragment>
                       );
                     })}
                   </tbody>

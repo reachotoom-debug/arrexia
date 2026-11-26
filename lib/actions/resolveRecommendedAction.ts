@@ -1,5 +1,6 @@
 import type { ActionReason } from "./types";
 import type { CollectionActionExecution } from "./resolveCollectionActionExecution";
+import { collectionRecommendation } from "@/lib/collections/priority";
 
 /**
  * Deterministic recommended next step derived from existing reasons and execution mode.
@@ -9,8 +10,13 @@ export function resolveRecommendedAction(params: {
   reasons: ActionReason[];
   execution: CollectionActionExecution;
   isHighRisk: boolean;
+  overdueDays?: number;
+  outstanding?: number;
 }): string {
   const { reasons, execution, isHighRisk } = params;
+
+  const escalation = collectionRecommendation(params.overdueDays ?? 0, params.outstanding ?? 0);
+  if (escalation) return escalation;
 
   if (execution.mode === "view_only") {
     return "Review invoice";

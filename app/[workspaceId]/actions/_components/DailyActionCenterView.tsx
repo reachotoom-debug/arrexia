@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Fragment } from "react";
+import { COLLECTION_ORDER_DESCRIPTION, collectionRecommendation } from "@/lib/collections/priority";
+import { RecentlyContacted } from "./RecentlyContacted";
 import {
   BellRing,
   DollarSign,
@@ -199,6 +202,9 @@ export function DailyActionCenterView({
                 : undefined
           }
         />
+        <RecentlyContacted workspaceId={workspaceId} workspaceTimeZone={data.workspaceTimeZone}
+          contacts={data.recentContacts ?? []} unavailable={data.recentContactsUnavailable}
+          pagination={data.recentContactPagination} queryParams={queryParams} />
       </div>
     );
   }
@@ -280,7 +286,7 @@ export function DailyActionCenterView({
         <div className="border-b border-slate-200 px-4 py-2.5 sm:px-5">
           <h2 className="text-sm font-semibold text-slate-900">Prioritized work queue</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Who owes us, why today, and how to follow up.
+            {COLLECTION_ORDER_DESCRIPTION} Only today&apos;s actionable invoices are shown.
           </p>
         </div>
         <HorizontalScrollArea
@@ -310,16 +316,23 @@ export function DailyActionCenterView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {collectionActions.map((item, index) => (
-                  <tr key={item.id} className={clsx(TABLE_ROW, "align-top")}>
+                  <Fragment key={item.id}>
+                  {(index === 0 || item.currency !== collectionActions[index - 1].currency) && (
+                    <tr className="bg-slate-50"><th colSpan={7} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold text-slate-700">{item.currency || "Currency not specified"}</th></tr>
+                  )}
+                  <tr className={clsx(TABLE_ROW, "align-top")}>
                     <td className={`${TABLE_TD} py-2.5 text-sm whitespace-nowrap`}>
                       <div className="flex flex-col gap-0.5">
                         <span className="font-medium tabular-nums text-slate-700">
-                          #{priorityOffset + index + 1}
+                          #{item.priorityWithinCurrency ?? priorityOffset + index + 1}
                         </span>
                         {item.isHighRisk ? (
                           <span className="inline-flex w-fit rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 ring-1 ring-inset ring-red-200">
                             High priority
                           </span>
+                        ) : null}
+                        {collectionRecommendation(item.overdueDays, item.outstanding) ? (
+                          <span className="text-xs font-semibold text-red-800" title={collectionRecommendation(item.overdueDays, item.outstanding)!}>Escalate</span>
                         ) : null}
                       </div>
                     </td>
@@ -403,6 +416,7 @@ export function DailyActionCenterView({
                       ) : null}
                     </td>
                   </tr>
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -421,6 +435,10 @@ export function DailyActionCenterView({
           </div>
         ) : null}
       </section>
+
+      <RecentlyContacted workspaceId={workspaceId} workspaceTimeZone={data.workspaceTimeZone}
+        contacts={data.recentContacts ?? []} unavailable={data.recentContactsUnavailable}
+          pagination={data.recentContactPagination} queryParams={queryParams} />
 
       <p className="text-sm text-slate-500">
         <Link

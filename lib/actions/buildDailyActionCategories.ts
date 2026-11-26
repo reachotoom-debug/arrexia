@@ -1,4 +1,5 @@
 import { isOperationalReceivableInvoice } from "@/lib/receivables/operationalEligibility";
+import { compareCollectionPriority } from "@/lib/collections/priority";
 import {
   computeOutstandingByCurrency,
   computeRequiringAttentionTotal,
@@ -20,27 +21,6 @@ export function isChaseableInvoice(row: ChaseableInvoiceRow): boolean {
     clientIsActive: row.clientIsActive,
     clientArchivedAt: row.clientArchivedAt,
   });
-}
-
-function triggerTier(reasons: ActionReason[]): number {
-  if (reasons.some((reason) => reason.type === "reminder_due")) return 0;
-  if (reasons.some((reason) => reason.type === "aging_milestone")) return 1;
-  if (reasons.some((reason) => reason.type === "newly_overdue")) return 2;
-  return 3;
-}
-
-function compareCollectionActions(a: CollectionActionItem, b: CollectionActionItem): number {
-  const tierA = triggerTier(a.reasons);
-  const tierB = triggerTier(b.reasons);
-  if (tierA !== tierB) return tierA - tierB;
-
-  if (a.isHighRisk !== b.isHighRisk) {
-    return a.isHighRisk ? -1 : 1;
-  }
-  if (a.overdueDays !== b.overdueDays) {
-    return b.overdueDays - a.overdueDays;
-  }
-  return b.outstanding - a.outstanding;
 }
 
 function toCollectionActionItem(
@@ -139,8 +119,15 @@ export function buildDailyActionCategories(params: {
   }
 
   const collectionActions = Array.from(collectionActionsById.values()).sort(
-    compareCollectionActions
+    compareCollectionPriority
   );
+  const currencyRanks = new Map<string, number>();
+  for (const action of collectionActions) {
+    const currency = action.currency?.trim().toUpperCase() || "";
+    const rank = (currencyRanks.get(currency) ?? 0) + 1;
+    currencyRanks.set(currency, rank);
+    action.priorityWithinCurrency = rank;
+  }
 
   const requiringAttention = computeRequiringAttentionTotal({
     outstandingAmounts: collectionActions.map((action) => ({

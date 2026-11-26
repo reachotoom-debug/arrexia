@@ -1,6 +1,7 @@
 import type { EligibleReminderCandidate } from "@/lib/reminders/getEligibleReminders";
 import type { AgingMilestoneDays } from "./collectionActivity";
 import type { CollectionActionExecution } from "./resolveCollectionActionExecution";
+import type { RecentCollectionContact, RecentContactPagination } from "./recentCollectionContacts";
 
 export type ActionReason =
   | { type: "reminder_due" }
@@ -30,6 +31,7 @@ export type ChaseableInvoiceRow = {
 
 export type CollectionActionItem = {
   id: string;
+  priorityWithinCurrency?: number;
   clientId: string | null;
   invoiceNumber: string | null;
   clientName: string | null;
@@ -77,6 +79,9 @@ export type ReminderActionContext = {
 };
 
 export type DailyActionCenterData = {
+  recentContacts?: RecentCollectionContact[];
+  recentContactPagination?: RecentContactPagination;
+  recentContactsUnavailable?: boolean;
   /** Presentation only; eligibility is evaluated independently of automation. */
   automationEnabled?: boolean | null;
   summary: DailyActionSummary;

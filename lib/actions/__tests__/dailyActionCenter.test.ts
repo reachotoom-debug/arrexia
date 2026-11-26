@@ -339,7 +339,7 @@ describe("buildDailyActionCategories (R3B)", () => {
     assert.equal(result.summary.actionsTodayCount, 3);
   });
 
-  it("Q — high-risk modifier affects ordering but not eligibility", () => {
+  it("Q — priority flags remain visible; tied exposure uses stable ID rather than tier", () => {
     const result = build({
       invoices: [
         invoice({ id: "low-risk", overdueDays: 4, riskLevel: "low", outstanding: 500 }),
@@ -571,7 +571,7 @@ describe("Action Center UI contracts (Task 2)", () => {
 });
 
 describe("collection action sort priority (R3B)", () => {
-  it("orders reminder due before milestone before newly overdue", () => {
+  it("preserves action reasons but orders equal amounts by overdue days", () => {
     const evaluationDate = computeMilestoneCrossDate(DUE, 15)!;
     const result = build({
       invoices: [
@@ -590,9 +590,9 @@ describe("collection action sort priority (R3B)", () => {
     });
 
     assert.deepEqual(result.collectionActions.map((action) => action.id), [
-      "reminder-only",
       "mile-only",
       "new-only",
+      "reminder-only",
     ]);
   });
 });
@@ -825,7 +825,7 @@ describe("Task 2/3 acceptance — Actions vs Collections eligibility (Part H)", 
     );
   });
 
-  it("priority ordering preserved after eligibility correction", () => {
+  it("exposure ordering preserves all previously eligible action populations", () => {
     const evaluationDate = computeMilestoneCrossDate(DUE, 15)!;
     const result = build({
       invoices: [
@@ -845,7 +845,7 @@ describe("Task 2/3 acceptance — Actions vs Collections eligibility (Part H)", 
       evaluationDate,
     });
 
-    assert.deepEqual(result.collectionActions.map((row) => row.id), ["rem", "mile", "high", "low"]);
+    assert.deepEqual(result.collectionActions.map((row) => row.id), ["mile", "rem", "high", "low"]);
   });
 });
 

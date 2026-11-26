@@ -539,7 +539,7 @@ export default async function RemindersPage({
       <AutomationStatusPanel status={automationStatus} />
 
       <RemindersTabs
-        defaultValue="suggested"
+        defaultValue={resolvedSearchParams.tab === "history" ? "history" : "suggested"}
         suggestedContent={suggestedContent}
         historyContent={historyContent}
       />

@@ -3,6 +3,7 @@ import { formatCurrency } from "@/lib/format/currency";
 import { clsx } from "clsx";
 import { HorizontalScrollArea } from "@/components/table/HorizontalScrollArea";
 import { DataTableShell } from "@/components/layout/DataTableShell";
+import { COLLECTION_ORDER_DESCRIPTION } from "@/lib/collections/priority";
 
 type DashboardOverdueInvoice = {
   id: string;
@@ -71,7 +72,7 @@ export function OverdueInvoicesTable({
           Overdue Invoices
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Top overdue invoices by outstanding amount
+          {COLLECTION_ORDER_DESCRIPTION}
         </p>
       </div>
       {invoices.length === 0 ? (

@@ -1,4 +1,4 @@
-import { readAllPages } from "@/lib/db/readAllPages";
+import { readCollectionPopulation } from "@/lib/collections/readCollectionPopulation";
 import { instantToWorkspaceCalendarDate } from "@/lib/datetime/formatDateTime";
 import { resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 import { resolveCustomerFacingBusinessName } from "@/lib/branding/resolveCustomerFacingBusinessName";
@@ -8,6 +8,8 @@ import { resolveClientWhatsAppPhone } from "@/lib/whatsapp/resolveClientWhatsApp
 import { buildDailyActionCategories } from "./buildDailyActionCategories";
 import { resolveCollectionActionExecution } from "./resolveCollectionActionExecution";
 import { resolveRecommendedAction } from "./resolveRecommendedAction";
+import { loadRecentCollectionContacts } from "./loadRecentCollectionContacts";
+import type { ReminderHistoryCandidateRow } from "@/lib/reminders/getEligibleReminders";
 import type {
   ChaseableInvoiceRow,
   CollectionActionItem,
@@ -124,6 +126,8 @@ function attachExecutionMetadata(
         reasons: action.reasons,
         execution,
         isHighRisk: action.isHighRisk,
+        overdueDays: action.overdueDays,
+        outstanding: action.outstanding,
       }),
     };
   });
@@ -144,9 +148,9 @@ async function loadClientContactsById(
   const map = new Map<string, ClientContactRow>();
   if (clientIds.length === 0) return map;
 
-  const { data, error } = await readAllPages((from, to) => supabase
+  const { data, error } = await readCollectionPopulation((from, to) => supabase
     .from("clients")
-    .select("id, email, whatsapp_phone, whatsapp, country")
+    .select("id, email, whatsapp_phone, whatsapp, country", { count: "exact" })
     .eq("workspace_id", workspaceId)
     .order("id", { ascending: true }).range(from, to));
 
@@ -168,14 +172,15 @@ async function loadClientContactsById(
 }
 
 export async function getDailyActionCenterData(
-  workspaceId: string
+  workspaceId: string,
+  options: { recentPage?: number } = {}
 ): Promise<DailyActionCenterData> {
   const supabase = await supabaseServer();
 
   const [eligibleReminders, invoicesResult, settingsResult, sentInvoiceCountResult, workspaceResult] =
     await Promise.all([
     getEligibleReminders(workspaceId),
-    readAllPages((from, to) => supabase
+    readCollectionPopulation((from, to) => supabase
       .from("invoices_view")
       .select(
         `
@@ -185,6 +190,8 @@ export async function getDailyActionCenterData(
           client_name,
           due_date,
           outstanding,
+          total,
+          paid,
           currency,
           display_status,
           base_status,
@@ -194,7 +201,7 @@ export async function getDailyActionCenterData(
           client_is_active,
           client_archived_at,
           archived_at
-        `
+        `, { count: "exact" }
       )
       .eq("workspace_id", workspaceId)
       .gt("outstanding", 0)
@@ -244,13 +251,12 @@ export async function getDailyActionCenterData(
   const invoiceIds = invoices.map((invoice) => invoice.id);
 
   let sentReminderDatesByInvoiceId = new Map<string, string[]>();
+  let historyRows: ReminderHistoryCandidateRow[] = [];
   if (invoiceIds.length > 0) {
-    const { data: sentReminders, error: sentRemindersError } = await readAllPages((from, to) => supabase
+    const { data: sentReminders, error: sentRemindersError } = await readCollectionPopulation((from, to) => supabase
       .from("reminders")
-      .select("invoice_id, sent_at")
+      .select("id, invoice_id, rule_id, status, sent_at, scheduled_at, channel", { count: "exact" })
       .eq("workspace_id", workspaceId)
-      .eq("status", "sent")
-      .not("sent_at", "is", null)
       .not("invoice_id", "is", null).order("id", { ascending: true }).range(from, to));
 
     if (sentRemindersError) {
@@ -261,8 +267,9 @@ export async function getDailyActionCenterData(
       throw new Error("Failed to load collection activity data");
     }
 
+    historyRows = (sentReminders ?? []) as ReminderHistoryCandidateRow[];
     sentReminderDatesByInvoiceId = buildSentReminderDatesByInvoice(
-      (sentReminders ?? []) as Array<{ invoice_id: string; sent_at: string }>,
+      historyRows.filter(row => row.status === "sent" && row.sent_at !== null) as Array<{ invoice_id: string; sent_at: string }>,
       workspaceTimeZone
     );
   }
@@ -273,6 +280,27 @@ export async function getDailyActionCenterData(
   const reminderActionsByInvoiceId = buildReminderActionsByInvoiceId(eligibleReminders);
 
   const evaluationDate = resolveWorkspaceEvaluationDate(new Date(), workspaceTimeZone);
+
+  let recentContacts: NonNullable<DailyActionCenterData["recentContacts"]> = [];
+  let recentContactsUnavailable = false;
+  let recentContactPagination: DailyActionCenterData["recentContactPagination"];
+  if (historyRows.some(row => row.status === "sent" && row.channel === "email")) {
+    try {
+      const recentPage = await loadRecentCollectionContacts(supabase, {
+        workspaceId, evaluationDate, workspaceTimeZone, historyRows, recentPage: options.recentPage,
+        invoices: rawInvoices.map(row => ({
+          ...row, due_date: row.due_date ?? "", total: Number(row.total ?? 0), paid: Number(row.paid ?? 0),
+          outstanding: Number(row.outstanding ?? 0),
+        })),
+        clientEmailsByClientId: new Map([...clientContactByClientId].map(([id, contact]) => [id, contact.email])),
+      });
+      recentContacts = recentPage.contacts;
+      recentContactPagination = recentPage.pagination;
+    } catch {
+      // Do not manufacture dates or hide the existing work queue on projection failure.
+      recentContactsUnavailable = true;
+    }
+  }
 
   const { summary, collectionActions } = buildDailyActionCategories({
     invoices,
@@ -289,6 +317,9 @@ export async function getDailyActionCenterData(
   );
 
   return {
+    recentContacts,
+    recentContactPagination,
+    recentContactsUnavailable,
     summary,
     automationEnabled: settingsResult.data?.auto_send_reminders ?? null,
     collectionActions: collectionActionsWithExecution,
@@ -300,5 +331,5 @@ export async function getDailyActionCenterData(
   };
 }
 
-/** Reported DB round trips for R3C loader. */
-export const DAILY_ACTION_CENTER_DB_ROUND_TRIPS = 9 as const;
+/** Maximum logical data reads before paging; excludes authentication and layout reads. */
+export const DAILY_ACTION_CENTER_DB_ROUND_TRIPS = 13 as const;

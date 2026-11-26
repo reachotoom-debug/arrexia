@@ -1,4 +1,5 @@
 import { readAllPages } from "@/lib/db/readAllPages";
+import { compareCollectionPriority } from "@/lib/collections/priority";
 import { buildPaymentMonthlySeries, formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
 import { getWorkspaceCalendarDateNow } from "@/lib/datetime/workspaceCalendar";
 /**
@@ -677,7 +678,7 @@ export async function getDashboardData(
   const topOverdueClients = allTopOverdueClients.slice(0, 10);
 
   const allOverdueInvoicesList: CollectionsWorkItem[] = [...arOverdueInvoices]
-    .sort((a, b) => b.outstanding - a.outstanding)
+    .sort(compareCollectionPriority)
     .map((inv) => ({
       id: inv.id,
       invoiceNumber: inv.invoiceNumber,

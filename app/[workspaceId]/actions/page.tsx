@@ -21,7 +21,7 @@ export default async function ActionsPage({ params, searchParams }: ActionsPageP
   const requestedPage = Math.max(1, parseInt(pageParam, 10) || 1);
 
   const [data, profileResult] = await Promise.all([
-    getDailyActionCenterData(workspaceId),
+    getDailyActionCenterData(workspaceId, { recentPage: Math.max(1, parseInt(String(resolvedSearchParams.recentPage ?? "1"), 10) || 1) }),
     getCurrentProfile(),
   ]);
 
