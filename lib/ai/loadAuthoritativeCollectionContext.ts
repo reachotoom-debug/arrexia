@@ -1,6 +1,7 @@
 import "server-only";
 
 import { loadCustomerFacingBusinessName } from "@/lib/branding/loadCustomerFacingBusinessName";
+import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 import { resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 import { isInvoiceFullyPaid } from "@/lib/invoices/invoiceFinancialState";
 import { isOperationalReceivableInvoice } from "@/lib/receivables/operationalEligibility";
@@ -78,9 +79,26 @@ export async function loadAuthoritativeCollectionContext(params: {
   const businessName = await loadCustomerFacingBusinessName(supabase, workspaceId);
   const workspaceTimeZone = await loadWorkspaceTimeZone(workspaceId);
   const evaluationDate = resolveWorkspaceEvaluationDate(new Date(), workspaceTimeZone);
+  const facts = buildCollectionMessageFacts({ invoice, businessName, evaluationDate });
 
-  return {
-    ok: true,
-    facts: buildCollectionMessageFacts({ invoice, businessName, evaluationDate }),
-  };
+  if (facts.partiallyPaid) {
+    const { data: payment, error: paymentError } = await supabase
+      .from("payments")
+      .select("payment_date")
+      .eq("workspace_id", workspaceId)
+      .eq("invoice_id", invoice.id)
+      .is("archived_at", null)
+      .in("status", ["completed", "paid"])
+      .or("net_amount.gt.0,and(net_amount.is.null,amount.gt.0)")
+      .lte("payment_date", evaluationDate)
+      .order("payment_date", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!paymentError && payment?.payment_date) {
+      facts.latestPaymentDateFormatted = formatDateOnlyField(payment.payment_date);
+    }
+  }
+
+  return { ok: true, facts };
 }

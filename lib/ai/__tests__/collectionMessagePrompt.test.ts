@@ -88,4 +88,16 @@ describe("collectionMessage prompts", () => {
     const prompt = buildCollectionMessageUserPrompt(baseFacts, "professional");
     assert.doesNotMatch(prompt, /notes/i);
   });
+
+  it("keeps the latest recorded payment separate from the invoice due date", () => {
+    const prompt = buildCollectionMessageUserPrompt({
+      ...baseFacts,
+      latestPaymentDateFormatted: "Jul 3, 2026",
+      privateCollectionNote: "PRIVATE-SYNTHETIC-MARKER",
+    } as CollectionMessageFacts, "professional");
+    assert.match(prompt, /Latest recorded payment: Jul 3, 2026/);
+    assert.match(prompt, /Due date: Jul 1, 2026/);
+    assert.doesNotMatch(prompt, /PRIVATE-SYNTHETIC-MARKER/);
+    assert.doesNotMatch(buildCollectionMessageUserPrompt(baseFacts, "professional"), /Latest recorded payment:/);
+  });
 });

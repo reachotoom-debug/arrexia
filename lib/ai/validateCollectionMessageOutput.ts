@@ -20,6 +20,7 @@ export type CollectionMessageValidationInput = {
   invoiceNumber: string;
   outstandingFormatted: string;
   dueDateFormatted: string;
+  latestPaymentDateFormatted?: string;
   statusLine: string;
   /** When set, message may include this public invoice URL in addition to the Arrexia root URL. */
   allowedPublicInvoiceUrl?: string | null;
@@ -157,8 +158,20 @@ export function validateCollectionMessageOutput(
     return { ok: false, reason: "missing_outstanding" };
   }
 
-  if (!trimmed.includes(`Due date: ${input.dueDateFormatted}`)) {
+  const factLines = trimmed.split(/\r?\n/).map((line) => line.trim());
+  const dueDateLines = factLines.filter((line) => /^due date:/i.test(line));
+  if (dueDateLines.length !== 1 || dueDateLines[0] !== `Due date: ${input.dueDateFormatted}`) {
     return { ok: false, reason: "missing_due_date" };
+  }
+
+  const paymentLines = factLines.filter((line) => /^latest recorded payment:/i.test(line));
+  const expectedPaymentLine = input.latestPaymentDateFormatted
+    ? `Latest recorded payment: ${input.latestPaymentDateFormatted}`
+    : null;
+  if (expectedPaymentLine
+    ? paymentLines.length !== 1 || paymentLines[0] !== expectedPaymentLine
+    : paymentLines.length !== 0) {
+    return { ok: false, reason: "invalid_payment_history" };
   }
 
   if (!trimmed.includes(input.statusLine)) {

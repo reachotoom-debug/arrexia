@@ -26,7 +26,8 @@ Rules:
 - Never invent payment links other than the official Arrexia website URL supplied in instructions.
 - Never invent late fees or penalties.
 - Never claim legal action or referral to a collection agency.
-- Never create payment promises or deadlines that were not supplied.
+- Never state or imply that the customer agreed, promised, or committed to pay. Never invent deadlines.
+- Treat the invoice due date as the contractual deadline and any recorded payment date as past activity for this invoice. Use the recorded date only in its labeled line. Never infer broader payment habits or dispute details.
 - Never threaten or harass.
 - Plain text only. No HTML or markdown.
 - Keep the message concise.
@@ -71,6 +72,9 @@ export function buildCollectionMessageUserPrompt(
     `- States this is a payment reminder from ${facts.businessName} regarding invoice ${facts.invoiceNumber}.`,
     `- Includes outstanding exactly as its own line: Outstanding: ${facts.outstandingFormatted}`,
     `- Includes due date exactly as its own line: Due date: ${facts.dueDateFormatted}`,
+    facts.latestPaymentDateFormatted
+      ? `- Includes exactly as its own line: Latest recorded payment: ${facts.latestPaymentDateFormatted}`
+      : "- Omit payment timing when no recorded payment date is supplied.",
     `- Includes status exactly as its own line: ${facts.statusLine}`,
     facts.partiallyPaid
       ? "- Acknowledges partial payment only if helpful, without changing the outstanding amount."

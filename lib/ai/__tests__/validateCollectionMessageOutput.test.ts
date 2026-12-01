@@ -24,6 +24,26 @@ Powered by Arrexia
 https://arrexia.app`;
 
 describe("validateCollectionMessageOutput", () => {
+  it("requires exactly the authorized latest recorded payment line when available", () => {
+    const facts = { invoiceNumber, outstandingFormatted, dueDateFormatted, statusLine };
+    const date = "Jul 3, 2026";
+    const withDate = validMessage.replace(statusLine, `${statusLine}\nLatest recorded payment: ${date}`);
+    assert.equal(validateCollectionMessageOutput({ ...facts, message: withDate, latestPaymentDateFormatted: date }).ok, true);
+    for (const message of [validMessage, withDate.replace(date, "Jul 4, 2026")]) {
+      assert.deepEqual(validateCollectionMessageOutput({ ...facts, message, latestPaymentDateFormatted: date }), {
+        ok: false, reason: "invalid_payment_history",
+      });
+    }
+    assert.equal(validateCollectionMessageOutput({ ...facts, message: withDate }).ok, false);
+    for (const message of [
+      withDate.replace(`Due date: ${dueDateFormatted}`, `Due date: ${date}`),
+      withDate.replace(`Due date: ${dueDateFormatted}`, `Due date: ${dueDateFormatted}\nDue date: ${date}`),
+    ]) {
+      assert.deepEqual(validateCollectionMessageOutput({ ...facts, message, latestPaymentDateFormatted: date }), {
+        ok: false, reason: "missing_due_date",
+      });
+    }
+  });
   it("J — valid message with official URL is accepted", () => {
     const result = validateCollectionMessageOutput({
       message: validMessage,

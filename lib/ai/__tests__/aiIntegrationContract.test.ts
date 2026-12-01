@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { buildWhatsAppClickToChatUrl } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
+import { resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 
 const SERVER_ACTION = "app/[workspaceId]/actions/generateCollectionMessage.ts";
 const OPENAI_PROVIDER = "lib/ai/providers/openai.ts";
@@ -85,6 +86,25 @@ describe("AI integration contracts", () => {
     assert.doesNotMatch(src, /notes/);
     assert.match(src, /resolveWorkspaceEvaluationDate/);
     assert.match(src, /evaluationDate/);
+  });
+
+  it("scopes the latest recorded payment lookup and retains both AI hold checks", () => {
+    const src = readFileSync(LOAD_CONTEXT, "utf8");
+    const lookup = src.slice(src.indexOf('.from("payments")'));
+    assert.match(src, /invoice\.workspace_id !== workspaceId[\s\S]*\.from\("payments"\)/);
+    assert.match(lookup, /\.select\("payment_date"\)/);
+    assert.match(lookup, /\.eq\("workspace_id", workspaceId\)\s*\.eq\("invoice_id", invoice\.id\)/);
+    assert.match(lookup, /\.is\("archived_at", null\)\s*\.in\("status", \["completed", "paid"\]\)/);
+    assert.match(lookup, /net_amount\.gt\.0,and\(net_amount\.is\.null,amount\.gt\.0\)/);
+    assert.match(lookup, /\.lte\("payment_date", evaluationDate\)[\s\S]*\.order\("payment_date", \{ ascending: false \}\)\s*\.limit\(1\)/);
+    assert.match(lookup, /!paymentError && payment\?\.payment_date/);
+    assert.match(readFileSync(SERVER_ACTION, "utf8"), /holdStatus !== "clear"[\s\S]*loadAuthoritativeCollectionContext\(\{[\s\S]*currentHold !== "clear"[\s\S]*await generateCollectionMessage/);
+  });
+
+  it("uses the workspace business date at the latest recorded payment cutoff", () => {
+    const instant = new Date("2026-12-01T22:30:00Z");
+    assert.equal(resolveWorkspaceEvaluationDate(instant, "Asia/Amman"), "2026-12-02");
+    assert.equal(resolveWorkspaceEvaluationDate(instant, "America/New_York"), "2026-12-01");
   });
 });
 

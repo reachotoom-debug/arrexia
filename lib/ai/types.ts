@@ -21,6 +21,7 @@ export type CollectionMessageFacts = {
   partiallyPaid: boolean;
   statusLine: string;
   amountPaidFormatted?: string;
+  latestPaymentDateFormatted?: string;
 };
 
 export type GenerateCollectionMessageSuccess = {
