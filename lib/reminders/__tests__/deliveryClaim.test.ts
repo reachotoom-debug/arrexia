@@ -45,3 +45,13 @@ test('provider timeout cannot release a claim while provider may still accept', 
   assert.equal(accepted, 1);
   assert.equal(retried, 0);
 });
+
+test('an active hold refuses admission without invoking the provider', async () => {
+  let sends = 0;
+  const db = { rpc: async () => ({ data: null, error: { code: 'P1801', message: 'Collection hold active' } }) };
+  await assert.rejects(
+    dispatchClaimedReminder(db as never, occurrence, async () => { sends++; }),
+    { name: 'CollectionHoldActiveError' },
+  );
+  assert.equal(sends, 0);
+});

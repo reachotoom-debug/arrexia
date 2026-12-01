@@ -38,7 +38,7 @@ import {
   type TrialUsageReservation,
 } from "@/lib/billing/entitlementGuard";
 import { EntitlementError } from "@/lib/billing/entitlementErrors";
-import { dispatchClaimedReminder } from "@/lib/reminders/deliveryClaim";
+import { CollectionHoldActiveError, dispatchClaimedReminder } from "@/lib/reminders/deliveryClaim";
 import { ensurePublicInvoiceUrl } from "@/lib/invoices/ensurePublicAccessToken";
 
 // Dynamic import for nodemailer
@@ -983,6 +983,9 @@ export async function sendReminderForInvoice(
         1
       );
       reminderReservation = null;
+    }
+    if (err instanceof CollectionHoldActiveError) {
+      return { success: false, status: "skipped", skipReason: "collection_hold", errorMessage: err.message };
     }
     console.error("[sendReminderForInvoice] email send error:", {
       message: sendError.message,

@@ -1,0 +1,114 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const ts = require('typescript');
+
+const workspaceId = '00000000-0000-4000-8000-000000000001';
+const invoiceId = '00000000-0000-4000-8000-000000000002';
+const secret = 'PRIVATECOLLECTION18ZXQ947';
+
+function load(path, mocks = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(path, 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  });
+  const exports = {};
+  new Function('require', 'exports', outputText)(
+    (name) => Object.hasOwn(mocks, name) ? mocks[name] : require(name),
+    exports,
+  );
+  return exports;
+}
+
+const holdModule = load('lib/collections/holdStatus.ts');
+
+test('visible collection statuses preserve the invoice row and fail closed by invoice', async () => {
+  const ids = ['held', 'clear', 'unavailable'];
+  const supabase = { rpc: async (_name, args) => {
+    assert.equal(args.p_workspace_id, workspaceId);
+    if (args.p_invoice_id === 'unavailable') throw new Error('fixture transport error');
+    return { data: args.p_invoice_id === 'held' };
+  } };
+  const statuses = await holdModule.getVisibleCollectionHoldStatuses(supabase, workspaceId, ids);
+  assert.deepEqual(statuses, { held: 'held', clear: 'clear', unavailable: 'unavailable' });
+  assert.equal(holdModule.collectionHoldLabel(statuses.held), 'Collection hold');
+  assert.equal(holdModule.collectionHoldLabel(statuses.unavailable), 'Hold status unavailable');
+});
+
+for (const failure of ['held', 'database error', 'invalid response', 'transport error']) {
+  test(`AI and stale WhatsApp actions stop on ${failure}`, async () => {
+    const supabase = { rpc: async (name, args) => {
+      assert.equal(name, 'invoice_collection_is_held');
+      assert.deepEqual(args, { p_workspace_id: workspaceId, p_invoice_id: invoiceId });
+      if (failure === 'transport error') throw new Error('network');
+      if (failure === 'database error') return { error: { message: secret }, data: false };
+      return { data: failure === 'held' ? true : null };
+    } };
+    const unexpected = () => assert.fail('A blocked action reached preparation or an external provider');
+    const mocks = {
+      '@/lib/auth/server': { requireWorkspace: async () => ({ membership: { role: 'member' } }) },
+      '@/lib/supabase/server': { supabaseServer: async () => supabase },
+      '@/lib/collections/holdStatus': holdModule,
+      '@/lib/invoices/ensurePublicAccessToken': { ensurePublicInvoiceUrl: unexpected },
+      '@/lib/whatsapp/buildCollectionWhatsAppMessage': { buildCollectionWhatsAppMessage: unexpected },
+      '@/lib/whatsapp/buildWhatsAppClickToChatUrl': { buildWhatsAppClickToChatUrl: unexpected },
+      '@/lib/ai/generateCollectionMessage': { generateCollectionMessage: unexpected },
+      '@/lib/ai/loadAuthoritativeCollectionContext': { loadAuthoritativeCollectionContext: unexpected },
+      '@/lib/ai/types': { COLLECTION_MESSAGE_TONES: ['friendly'] },
+      '@/lib/billing/entitlementGuard': { reserveAiGenerationSlot: unexpected },
+      '@/lib/billing/entitlementErrors': { EntitlementError: class extends Error {} },
+      'next/cache': { revalidatePath: unexpected },
+    };
+
+    const { generateCollectionMessageAction } = load('app/[workspaceId]/actions/generateCollectionMessage.ts', mocks);
+    const { prepareCollectionWhatsApp } = load('app/[workspaceId]/collections/privateCollectionActions.ts', mocks);
+    const ai = await generateCollectionMessageAction({ workspaceId, invoiceId, tone: 'friendly' });
+    assert.equal(ai.ok, false);
+    assert.doesNotMatch(ai.userMessage, new RegExp(secret));
+    for (const draft of ['Previously generated', { publicInvoiceUrl: 'https://example.invalid/i/token' }]) {
+      assert.deepEqual(await prepareCollectionWhatsApp(workspaceId, invoiceId, '+15551234567', null, draft), {
+        status: failure === 'held' ? 'held' : 'unavailable',
+        url: null,
+      });
+    }
+  });
+}
+
+test('AI rechecks immediately before generation and only forwards customer-safe facts', async () => {
+  const facts = { invoiceNumber: 'INV-1' };
+  const publicInvoiceUrl = 'https://example.invalid/i/token';
+  for (const heldAfterLoad of [true, false]) {
+    let queries = 0;
+    let generated = 0;
+    let released = 0;
+    const reservation = { resource: 'ai', reservationId: 'fixture' };
+    const { generateCollectionMessageAction } = load('app/[workspaceId]/actions/generateCollectionMessage.ts', {
+      '@/lib/auth/server': { requireWorkspace: async () => ({}) },
+      '@/lib/supabase/server': { supabaseServer: async () => ({
+        rpc: async (name) => {
+          assert.equal(name, 'invoice_collection_is_held');
+          return { data: ++queries === 2 && heldAfterLoad, privateNote: secret };
+        },
+      }) },
+      '@/lib/collections/holdStatus': holdModule,
+      '@/lib/invoices/ensurePublicAccessToken': { ensurePublicInvoiceUrl: async () => publicInvoiceUrl },
+      '@/lib/ai/generateCollectionMessage': { generateCollectionMessage: async (request) => {
+        ++generated;
+        assert.deepEqual(request, { facts, tone: 'friendly', publicInvoiceUrl });
+        return { ok: true, message: 'Customer-facing draft' };
+      } },
+      '@/lib/ai/loadAuthoritativeCollectionContext': { loadAuthoritativeCollectionContext: async () => ({ ok: true, facts }) },
+      '@/lib/ai/types': { COLLECTION_MESSAGE_TONES: ['friendly'] },
+      '@/lib/billing/entitlementGuard': {
+        reserveAiGenerationSlot: async () => reservation,
+        releaseTrialUsageReservation: async () => { ++released; },
+        finalizeTrialUsageReservation: async () => {},
+      },
+      '@/lib/billing/entitlementErrors': { EntitlementError: class extends Error {} },
+    });
+    const result = await generateCollectionMessageAction({ workspaceId, invoiceId, tone: 'friendly' });
+    assert.equal(result.ok, !heldAfterLoad);
+    assert.equal(queries, 2);
+    assert.equal(released, Number(heldAfterLoad));
+    assert.equal(generated, Number(!heldAfterLoad));
+  }
+});

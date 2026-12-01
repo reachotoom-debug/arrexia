@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import clsx from "clsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { resolvePublicInvoiceUrlAction } from "@/app/[workspaceId]/invoices/publicInvoiceActions";
-import { buildCollectionWhatsAppMessage } from "@/lib/whatsapp/buildCollectionWhatsAppMessage";
-import { buildWhatsAppClickToChatUrl } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
+import { resolveInternationalWhatsAppDigits } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
+import { prepareCollectionWhatsApp } from "@/app/[workspaceId]/collections/privateCollectionActions";
+import { collectionHoldMessage, collectionHoldUnavailableMessage } from "@/lib/collections/holdStatus";
+import { useToast } from "@/components/ui/use-toast";
 
 type WhatsAppCollectionLinkProps = {
   workspaceId: string;
@@ -56,53 +57,40 @@ export function WhatsAppCollectionLink({
   variant = "link",
 }: WhatsAppCollectionLinkProps) {
   const [isPending, startTransition] = useTransition();
-  const phoneUrl = buildWhatsAppClickToChatUrl({
-    phone,
-    clientCountry,
-    message: buildCollectionWhatsAppMessage({
-      clientName,
-      businessName,
-      invoiceNumber,
-      outstanding,
-      currency,
-      dueDate,
-      daysOverdue,
-      evaluationDate,
-      publicInvoiceUrl,
-    }),
-  });
-  const isDisabled = !phoneUrl || isPending;
+  const { toast } = useToast();
+  const hasPhone = Boolean(resolveInternationalWhatsAppDigits(phone, clientCountry));
+  const isDisabled = !hasPhone || isPending;
 
-  const tooltipText = !phoneUrl
+  const tooltipText = !hasPhone
     ? "Client WhatsApp number missing or unusable"
     : isPending
       ? "Preparing message…"
       : "Open WhatsApp with a prefilled message (you send manually)";
 
   const handleClick = () => {
-    if (!phoneUrl || isPending) return;
+    if (isDisabled) return;
 
     startTransition(async () => {
-      let resolvedUrl = publicInvoiceUrl?.trim() || null;
-      if (!resolvedUrl) {
-        resolvedUrl = await resolvePublicInvoiceUrlAction(workspaceId, invoiceId);
+      try {
+        const { status, url } = await prepareCollectionWhatsApp(workspaceId, invoiceId, phone, clientCountry, {
+          clientName,
+          businessName,
+          invoiceNumber,
+          outstanding,
+          currency,
+          dueDate,
+          daysOverdue,
+          evaluationDate,
+          publicInvoiceUrl,
+        });
+        if (status !== "clear") {
+          toast({ title: "WhatsApp", description: status === "held" ? collectionHoldMessage : collectionHoldUnavailableMessage, variant: "destructive" });
+          return;
+        }
+        if (url) window.open(url, "_blank", "noopener,noreferrer");
+      } catch {
+        toast({ title: "WhatsApp", description: collectionHoldUnavailableMessage, variant: "destructive" });
       }
-
-      const message = buildCollectionWhatsAppMessage({
-        clientName,
-        businessName,
-        invoiceNumber,
-        outstanding,
-        currency,
-        dueDate,
-        daysOverdue,
-        evaluationDate,
-        publicInvoiceUrl: resolvedUrl,
-      });
-
-      const url = buildWhatsAppClickToChatUrl({ phone, clientCountry, message });
-      if (!url) return;
-      window.open(url, "_blank", "noopener,noreferrer");
     });
   };
 

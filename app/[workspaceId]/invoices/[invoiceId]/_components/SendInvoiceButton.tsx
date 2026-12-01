@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/use-toast";
 import { getSandboxRecipientWarning } from "@/lib/email/constants";
+import { checkCollectionHold } from "@/app/[workspaceId]/collections/privateCollectionActions";
 
 interface SendInvoiceButtonProps {
   workspaceId: string;
@@ -78,6 +79,10 @@ export function SendInvoiceButton({
     setIsSending(true);
 
     try {
+      const collectionHold = await checkCollectionHold(workspaceId, invoiceId).catch(() => "unavailable" as const);
+      if (collectionHold === "held" && !window.confirm("This invoice is on collection hold. Send the ordinary invoice email anyway?")) {
+        return;
+      }
       const res = await fetch(
         `/api/workspaces/${workspaceId}/invoices/${invoiceId}/send`,
         {

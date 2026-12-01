@@ -371,6 +371,20 @@ describe("loadPublicInvoiceByToken security", () => {
     }
   });
 
+  it("public invoice exposes only the customer note when a private marker exists", async () => {
+    seedSentInvoice(state, { token: TOKEN_A, workspaceId: WORKSPACE_A, invoiceId: INVOICE_A });
+    Object.assign(state.invoices[0], {
+      notes: "Customer note 18",
+      private_note: "PRIVATECOLLECTION18ZXQ947",
+    });
+    const result = await loadPublicInvoiceByToken(TOKEN_A);
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.invoice.notes, "Customer note 18");
+      assert.doesNotMatch(JSON.stringify(result.invoice), /PRIVATECOLLECTION18ZXQ947/);
+    }
+  });
+
   it("invalid token returns not_found", async () => {
     const result = await loadPublicInvoiceByToken("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
     assert.equal(result.ok, false);

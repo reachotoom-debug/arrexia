@@ -9,6 +9,13 @@ export interface ReminderDeliveryClaim {
   source: 'manual' | 'auto_cron';
 }
 
+export class CollectionHoldActiveError extends Error {
+  constructor() {
+    super('This invoice is on collection hold.');
+    this.name = 'CollectionHoldActiveError';
+  }
+}
+
 /** Durable rule-occurrence and manual invoice/day barriers. Claims never expire.
  * Manual sends on a later workspace day are new attempts and remain allowed.
  * Reconcile delivery before removing a claim; timeouts are not proof of non-delivery. */
@@ -25,7 +32,8 @@ export async function dispatchClaimedReminder(
     p_evaluation_date: claim.evaluationDate,
     p_source: claim.source,
   });
-  if (error) throw new Error(`Reminder delivery claim unavailable: ${error.message}`);
+  if (error?.code === 'P1801') throw new CollectionHoldActiveError();
+  if (error) throw new Error('Reminder delivery admission is unavailable.');
   if (data !== true) return false;
   await send();
   return true;

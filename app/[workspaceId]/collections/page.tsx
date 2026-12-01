@@ -2,6 +2,7 @@ import { applyOverdueAgingFilter, getOverdueAgingBand, OVERDUE_AGING_LABELS, LEG
 import { readCollectionPopulation } from "@/lib/collections/readCollectionPopulation";
 import { requireWorkspace } from "@/lib/auth/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { collectionHoldLabel, getVisibleCollectionHoldStatuses } from "@/lib/collections/holdStatus";
 import {
   CAUGHT_UP_COLLECTIONS_EMPTY,
   FIRST_RUN_COLLECTIONS_EMPTY,
@@ -303,6 +304,7 @@ export default async function CollectionsPage({
 
   const { rows: invoices, count, page: currentPage, totalPages, summary, evaluationDate, defaultCurrency } =
     collectionsData;
+  const holds = await getVisibleCollectionHoldStatuses(await supabaseServer(), workspaceId, invoices.map((invoice) => invoice.id));
 
   const riskOptions = [
     { id: "high", label: "60+ days overdue" },
@@ -585,7 +587,7 @@ export default async function CollectionsPage({
                           </td>
 
                           <td className={`hidden xl:table-cell ${TABLE_TD} text-sm`}>
-                            {escalate ? (
+                            {holds[inv.id] === "clear" && escalate ? (
                               <span
                                 title={`Collection priority, not credit risk. Escalate when overdue ≥ ${COLLECTIONS_ESCALATION_MIN_OVERDUE_DAYS} days and outstanding ≥ ${COLLECTIONS_ESCALATION_MIN_OUTSTANDING} in invoice currency. ${collectionRecommendation(Number(inv.overdue_days), Number(inv.outstanding))}`}
                                 className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 ring-1 ring-inset ring-red-200"
@@ -598,7 +600,7 @@ export default async function CollectionsPage({
                           </td>
 
                           <td className={clsx(TABLE_TD, TABLE_TD_RIGHT, "py-2.5 text-sm min-w-0")}>
-                            <CollectionsPortfolioActionCell
+                            {holds[inv.id] === "clear" ? <CollectionsPortfolioActionCell
                               workspaceId={workspaceId}
                               invoiceId={inv.id}
                               invoiceNumber={inv.invoice_number ?? null}
@@ -612,7 +614,7 @@ export default async function CollectionsPage({
                               dueDate={inv.due_date ?? null}
                               daysOverdue={overdueDays}
                               evaluationDate={evaluationDate}
-                            />
+                            /> : <span className="font-medium text-amber-800">{collectionHoldLabel(holds[inv.id])}</span>}
                           </td>
                         </tr>
                         </Fragment>

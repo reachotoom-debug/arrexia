@@ -5,7 +5,7 @@ const deps=createRequire(path.resolve('package.json')),ts=deps('typescript');
 const quiet={log(){},info(){},debug(){},warn(){},error(){}};
 function load(file,stubs={}){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{module,exports:module.exports,require:n=>n in stubs?stubs[n]:deps(n),console:quiet,Buffer,URL,Date,process,setTimeout:(fn,ms)=>{const t=setTimeout(fn,ms);t.unref();return t;},clearTimeout},{filename:file});return module.exports;}
 const w='00000000-0000-0000-0000-000000000001',other='00000000-0000-0000-0000-000000000002';
-function fixture(workspace=w,provider='resend'){
+function fixture(workspace=w,provider='resend',privacy){
  const f={workspace,provider,sends:[],claims:new Set(),routeCalls:[],routeFail:false,addresses:{[w]:'one@example.test',[other]:'two@example.test'},history:[]};
  const admin={rpc:async(name,input)=>{a.equal(name,'rpc_customer_reply_address');f.routeCalls.push(input);if(f.routeFail)return {data:null,error:{message:'PRIVATE'}};return {data:{workspace_id:input.p_workspace,address:f.addresses[input.p_workspace]},error:null};}};
  const routing=load('lib/email/customerReply.server.ts',{'server-only':{},'@/lib/supabase/admin':{supabaseAdmin:()=>admin}});
@@ -16,7 +16,9 @@ function fixture(workspace=w,provider='resend'){
    :table==='settings'?{timezone:'UTC',email_provider:provider}
    :table==='workspaces'?{name:'Synthetic'}
    :table==='workspace_email_settings'?{smtp_host:'smtp.example.invalid',smtp_port:587,from_email:'custom@example.test',from_name:'Custom workspace',use_tls:true}:[];
-   if((table==='invoices'||table==='invoices_view')&&query.workspace_id!==workspace)data=null;return {data,error:null};},
+   if((table==='invoices'||table==='invoices_view')&&query.workspace_id!==workspace)data=null;
+   if (data && table==='invoices' && privacy) Object.assign(data,{notes:'Customer note 18',private_note:privacy.marker});
+   return {data,error:null};},
    async single(){return chain.result();},async maybeSingle(){return chain.result();},then(resolve,reject){return Promise.resolve(chain.result()).then(resolve,reject);}};return chain;}};
  const stubs={
   '@/lib/supabase/server':{supabaseServer:async()=>f.db},
@@ -29,9 +31,9 @@ function fixture(workspace=w,provider='resend'){
   '@/lib/reminders/ruleTemplate':{resolveGenericManualTemplate:async()=>({resolvedTemplateId:null,templateData:null}),fetchRuleBoundTemplate:async()=>({ok:true,template:{subject:'Fixture',body:'Fixture reminder'},rule:{trigger_type:'after_due',offset_days:1},reminderTemplateId:'template',logTemplateId:'template'})},
   '@/lib/reminders/ruleOccurrenceGuard':{checkRuleOccurrenceDuplicateBeforeSend:async()=>({blocked:false,scheduledDate:'2026-11-05'}),loadRuleOccurrenceHistory:async()=>[]},
   nodemailer:{createTransport:()=>({sendMail:async input=>{f.sends.push(input);return {messageId:'fake-smtp'};}})},
-  './pdf':{generateInvoicePdf:async()=>Buffer.from('fake pdf')},
+  './pdf':{generateInvoicePdf:privacy?.renderPdf ?? (async()=>Buffer.from('fake pdf'))},
   '@/app/[workspaceId]/invoices/_utils/branding':{buildInvoiceBranding:()=>({fromName:'Synthetic',logoUrl:null})},
-  '@/lib/invoices/hydratePrintableInvoice':{hydratePrintableInvoice:()=>({})},
+  '@/lib/invoices/hydratePrintableInvoice':privacy?.hydrate ?? {hydratePrintableInvoice:()=>({})},
  };
  f.invoice=load('lib/invoices/send-email.ts',stubs).sendInvoiceEmail;
  f.reminder=load('lib/reminders/send.ts',stubs).sendReminderForInvoice;
@@ -51,4 +53,34 @@ test('failed routing leaves no permanent claim; retry may send once, changed rou
 });
 test('explicitly missing active destination preserves invoice and reminder fallbacks',async()=>{
  const f=fixture();f.addresses[w]=null;await f.invoice({workspaceId:w,invoiceId:'invoice',toEmail:'customer@example.test'});await f.reminder({workspaceId:w,invoiceId:'invoice',supabase:f.db});a.equal(f.sends[0].replyTo,'billing@arrexia.app');a.equal(f.sends[1].replyTo,'collections@arrexia.app');
+});
+
+test('private collection marker stays out of rendered PDF and captured emails', async (t) => {
+ const marker='PRIVATECOLLECTION18ZXQ947';
+ const fontDirectory=path.join(process.env.WINDIR || 'C:/Windows','Fonts');
+ t.mock.method(globalThis,'fetch',async url=>{
+   a.match(String(url),/^https:\/\/cdn\.jsdelivr\.net\/fontsource\/fonts\/inter@5\.2\.5\/latin-\d+-normal\.ttf$/);
+   return new Response(fs.readFileSync(path.join(fontDirectory,String(url).includes('-700-')?'arialbd.ttf':'arial.ttf')));
+ });
+ const { generateInvoicePdf }=await import('../../lib/invoices/pdf.tsx');
+ const hydrate=await import('../../lib/invoices/hydratePrintableInvoice.ts');
+ let pdf;
+ const f=fixture(w,'resend',{marker,hydrate,renderPdf:async invoice=>{
+   a.equal(invoice.notes,'Customer note 18');
+   a.ok(!JSON.stringify(invoice).includes(marker));
+   pdf=await generateInvoicePdf(invoice);
+   return pdf;
+ }});
+ a.equal((await f.invoice({workspaceId:w,invoiceId:'invoice',toEmail:'customer@example.test'})).success,true);
+ a.equal((await f.reminder({workspaceId:w,invoiceId:'invoice',supabase:f.db})).status,'sent');
+ a.equal(f.sends.length,2);
+ for (const message of f.sends) {
+   a.ok(!JSON.stringify(message).includes(marker));
+ }
+ a.match(f.sends[0].text,/Customer note 18/);
+ const text=require('node:child_process').execFileSync('python',['-c',
+   'import io,sys; from pypdf import PdfReader; sys.stdout.buffer.write("\\n".join(p.extract_text() for p in PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages).encode())'],
+   {input:pdf,encoding:'utf8'});
+ a.match(text,/Customer note 18/);
+ a.ok(!text.includes(marker));
 });

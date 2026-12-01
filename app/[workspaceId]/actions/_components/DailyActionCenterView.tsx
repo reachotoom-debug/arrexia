@@ -38,6 +38,7 @@ import {
   TABLE_TH_RIGHT,
 } from "@/components/table/tableShell";
 import { CollectionActionCell } from "./CollectionActionCell";
+import { collectionHoldLabel, type CollectionHoldStatus } from "@/lib/collections/holdStatus";
 import type {
   ActionReason,
   DailyActionCenterData,
@@ -47,6 +48,7 @@ import type {
 type DailyActionCenterViewProps = {
   workspaceId: string;
   data: DailyActionCenterData;
+  holds: Record<string, CollectionHoldStatus>;
   greeting: string;
   pagination: DailyActionCenterPagination;
   queryParams?: Record<string, string | string[] | undefined>;
@@ -146,6 +148,7 @@ function formatCashRequiringAttention(
 export function DailyActionCenterView({
   workspaceId,
   data,
+  holds,
   greeting,
   pagination,
   queryParams,
@@ -328,7 +331,7 @@ export function DailyActionCenterView({
                           #{item.priorityWithinCurrency ?? priorityOffset + index + 1}
                         </span>
                         <InvoiceRiskBadge overdueDays={item.overdueDays} outstanding={item.outstanding} isOverdue={item.overdueDays > 0} />
-                        {collectionRecommendation(item.overdueDays, item.outstanding) ? (
+                        {holds[item.id] === "clear" && collectionRecommendation(item.overdueDays, item.outstanding) ? (
                           <span className="text-xs font-semibold text-red-800" title={collectionRecommendation(item.overdueDays, item.outstanding)!}>Escalate</span>
                         ) : null}
                       </div>
@@ -346,7 +349,7 @@ export function DailyActionCenterView({
                     </td>
                     <td className={`${TABLE_TD} py-2.5`}>
                       <div className="flex flex-wrap gap-1 max-w-[14rem]">
-                        {item.reasons.map((reason) => (
+                        {holds[item.id] === "clear" && item.reasons.map((reason) => (
                           <span
                             key={`${reason.type}-${
                               reason.type === "aging_milestone" ? reason.milestoneDays : "base"
@@ -391,10 +394,12 @@ export function DailyActionCenterView({
                         "py-2.5 text-sm font-medium text-slate-800 max-w-[10rem]"
                       )}
                     >
-                      {item.recommendedAction ?? "—"}
+                      {holds[item.id] === "clear" ? item.recommendedAction ?? "—" : "—"}
                     </td>
                     <td className={clsx(TABLE_TD, "py-2.5 text-sm whitespace-nowrap")}>
-                      {item.execution ? (
+                      {holds[item.id] !== "clear" ? (
+                        <span className="font-medium text-amber-800">{collectionHoldLabel(holds[item.id])}</span>
+                      ) : item.execution ? (
                         <CollectionActionCell
                           workspaceId={workspaceId}
                           invoiceId={item.id}

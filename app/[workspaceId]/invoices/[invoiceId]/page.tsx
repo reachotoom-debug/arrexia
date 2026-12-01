@@ -7,6 +7,8 @@ import { isSandboxSenderActive, getResendTestRecipientEmail } from "@/lib/email/
 import { formatCurrency } from "@/lib/format/currency";
 import { formatPaymentTermsLabel } from "@/lib/invoices/paymentTerms";
 import { SendInvoiceButton } from "./_components/SendInvoiceButton";
+import { PrivateCollectionPanel } from "./_components/PrivateCollectionPanel";
+import { getCollectionHoldStatus } from "@/lib/collections/holdStatus";
 import { DownloadInvoicePdfButton } from "./_components/DownloadInvoicePdfButton";
 import { ArchivedBanner } from "@/components/ui/archived-banner";
 import { InvoiceArchiveButton } from "./_components/InvoiceArchiveButton";
@@ -40,7 +42,7 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
   noStore();
   const perf = createRoutePerf("invoice-detail");
   const { workspaceId, invoiceId } = await params;
-  await perf.time("requireWorkspace", () => requireWorkspace(workspaceId));
+  const { membership } = await perf.time("requireWorkspace", () => requireWorkspace(workspaceId));
   const sandboxMode = isSandboxSenderActive();
   const sandboxTestRecipientEmail = getResendTestRecipientEmail();
   const supabase = await supabaseServer();
@@ -339,10 +341,38 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
     payments: paymentList.length,
   });
 
+  const canManageCollection = membership.role === "owner" || membership.role === "admin";
+  const [collectionHold, privateCollection] = await Promise.all([
+    getCollectionHoldStatus(supabase, workspaceId, invoice.id),
+    canManageCollection
+      ? supabase.rpc("manage_invoice_collection", {
+          p_workspace_id: workspaceId,
+          p_invoice_id: invoice.id,
+          p_operation: "read",
+        })
+      : null,
+  ]);
+
   return (
     <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6">
       {/* Archived Banner */}
       {isArchived && <ArchivedBanner entityType="invoice" />}
+      {collectionHold === "held" && (
+        <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Collection hold active. You can still send this invoice. Reminders already admitted for delivery may complete.
+        </p>
+      )}
+      {canManageCollection && (privateCollection?.data && !privateCollection.error ? (
+        <PrivateCollectionPanel
+          workspaceId={workspaceId}
+          invoiceId={invoice.id}
+          privateNote={privateCollection.data.privateNote}
+          held={privateCollection.data.held}
+          reviewDate={privateCollection.data.reviewDate}
+        />
+      ) : (
+        <p role="status" className="text-sm text-slate-600">Private collection details are unavailable.</p>
+      ))}
 
       {/* Header with Logo */}
       {branding.logoUrl && (

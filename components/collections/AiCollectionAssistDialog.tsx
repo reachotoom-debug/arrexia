@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Sparkles, Loader2, Copy, MessageCircle } from "lucide-react";
 import {
@@ -13,7 +13,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { generateCollectionMessageAction } from "@/app/[workspaceId]/actions/generateCollectionMessage";
-import { buildWhatsAppClickToChatUrl } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
+import { resolveInternationalWhatsAppDigits } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
+import { prepareCollectionWhatsApp } from "@/app/[workspaceId]/collections/privateCollectionActions";
+import { collectionHoldMessage, collectionHoldUnavailableMessage } from "@/lib/collections/holdStatus";
 import {
   COLLECTION_MESSAGE_TONES,
   type CollectionMessageTone,
@@ -47,14 +49,8 @@ export function AiCollectionAssistDialog({
   const [message, setMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const whatsAppUrl =
-    message && clientPhone
-      ? buildWhatsAppClickToChatUrl({
-          phone: clientPhone,
-          clientCountry,
-          message,
-        })
-      : null;
+  const [preparingWhatsApp, startWhatsAppPreparation] = useTransition();
+  const hasWhatsAppPhone = Boolean(resolveInternationalWhatsAppDigits(clientPhone, clientCountry));
 
   const resetDialog = useCallback(() => {
     setMessage(null);
@@ -114,8 +110,16 @@ export function AiCollectionAssistDialog({
   };
 
   const handleUseWhatsApp = () => {
-    if (!whatsAppUrl) return;
-    window.open(whatsAppUrl, "_blank", "noopener,noreferrer");
+    if (!message || !hasWhatsAppPhone || preparingWhatsApp) return;
+    startWhatsAppPreparation(async () => {
+      const { status, url } = await prepareCollectionWhatsApp(workspaceId, invoiceId, clientPhone, clientCountry, message)
+        .catch(() => ({ status: "unavailable" as const, url: null }));
+      if (status !== "clear") {
+        toast({ title: "WhatsApp", description: status === "held" ? collectionHoldMessage : collectionHoldUnavailableMessage, variant: "destructive" });
+        return;
+      }
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    });
   };
 
   const triggerClassName =
@@ -204,7 +208,7 @@ export function AiCollectionAssistDialog({
                   <Button
                     type="button"
                     onClick={handleUseWhatsApp}
-                    disabled={!whatsAppUrl || isGenerating}
+                    disabled={!hasWhatsAppPhone || isGenerating || preparingWhatsApp}
                     className="bg-emerald-600 hover:bg-emerald-700"
                   >
                     <MessageCircle className="mr-2 h-4 w-4" />

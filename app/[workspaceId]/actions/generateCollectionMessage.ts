@@ -14,6 +14,7 @@ import {
 } from "@/lib/billing/entitlementGuard";
 import { EntitlementError } from "@/lib/billing/entitlementErrors";
 import { ensurePublicInvoiceUrl } from "@/lib/invoices/ensurePublicAccessToken";
+import { collectionHoldMessage, collectionHoldUnavailableMessage, getCollectionHoldStatus } from "@/lib/collections/holdStatus";
 
 const GenerateCollectionMessageInputSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -41,6 +42,16 @@ export async function generateCollectionMessageAction(
 
   await requireWorkspace(workspaceId);
 
+  const supabase = await supabaseServer();
+  const holdStatus = await getCollectionHoldStatus(supabase, workspaceId, invoiceId);
+  if (holdStatus !== "clear") {
+    return {
+      ok: false as const,
+      code: "collection_hold" as const,
+      userMessage: holdStatus === "held" ? collectionHoldMessage : collectionHoldUnavailableMessage,
+    };
+  }
+
   let aiReservation: TrialUsageReservation | null = null;
   try {
     aiReservation = await reserveAiGenerationSlot(workspaceId);
@@ -55,7 +66,6 @@ export async function generateCollectionMessageAction(
     throw error;
   }
 
-  const supabase = await supabaseServer();
   const contextResult = await loadAuthoritativeCollectionContext({
     supabase,
     workspaceId,
@@ -86,10 +96,23 @@ export async function generateCollectionMessageAction(
     };
   }
 
+  const publicInvoiceUrl = await ensurePublicInvoiceUrl({ workspaceId, invoiceId });
+  const currentHold = await getCollectionHoldStatus(supabase, workspaceId, invoiceId);
+  if (currentHold !== "clear") {
+    if (aiReservation) {
+      await releaseTrialUsageReservation(workspaceId, aiReservation.resource, aiReservation.reservationId, 1);
+    }
+    return {
+      ok: false as const,
+      code: "collection_hold" as const,
+      userMessage: currentHold === "held" ? collectionHoldMessage : collectionHoldUnavailableMessage,
+    };
+  }
+
   const result = await generateCollectionMessage({
     facts: contextResult.facts,
     tone,
-    publicInvoiceUrl: await ensurePublicInvoiceUrl({ workspaceId, invoiceId }),
+    publicInvoiceUrl,
   });
 
   if (!result.ok && aiReservation) {

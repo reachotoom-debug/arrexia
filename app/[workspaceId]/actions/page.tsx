@@ -4,6 +4,8 @@ import { buildActionCenterGreeting } from "@/lib/actions/morningGreeting";
 import { getCurrentProfile } from "@/lib/profile/server";
 import { DAILY_ACTION_CENTER_PAGE_SIZE } from "@/lib/actions/types";
 import { DailyActionCenterView } from "./_components/DailyActionCenterView";
+import { supabaseServer } from "@/lib/supabase/server";
+import { getVisibleCollectionHoldStatuses } from "@/lib/collections/holdStatus";
 
 type ActionsPageProps = {
   params: Promise<{ workspaceId: string }>;
@@ -33,6 +35,7 @@ export default async function ActionsPage({ params, searchParams }: ActionsPageP
     start,
     start + DAILY_ACTION_CENTER_PAGE_SIZE
   );
+  const holds = await getVisibleCollectionHoldStatuses(await supabaseServer(), workspaceId, pagedActions.map((item) => item.id));
 
   const greeting = buildActionCenterGreeting({
     fullName: profileResult.profile?.full_name ?? null,
@@ -44,6 +47,7 @@ export default async function ActionsPage({ params, searchParams }: ActionsPageP
       <DailyActionCenterView
         workspaceId={workspaceId}
         data={{ ...data, collectionActions: pagedActions }}
+        holds={holds}
         greeting={greeting}
         pagination={{
           currentPage,

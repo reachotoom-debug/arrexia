@@ -123,3 +123,81 @@ test('future base occurrence cannot be preclaimed even with matching due date',(
   assert.throws(()=>sql(context()+call('auto_cron',rule,'current_date','current_date+1')),/Scheduled date/);
   assert.equal(sql('select count(*) from public.reminder_delivery_claims'),'0');
 });
+
+const member = '00000000-0000-0000-0000-000000000005';
+const admin = '00000000-0000-0000-0000-000000000006';
+const manage = (operation, text = 'null', review = 'null', invoice = inv) =>
+  `select manage_invoice_collection('${ws}','${invoice}','${operation}',${text},${review});`;
+const held = `select invoice_collection_is_held('${ws}','${inv}');`;
+
+test('private collection migration enforces access, audit atomicity and hold admission ordering', async () => {
+  sql(`alter table workspace_members add column role text;
+    update workspace_members set role='owner';
+    insert into workspace_members values ('${ws}','${member}','member'), ('${ws}','${admin}','admin');
+    alter table invoices add column notes text;
+    update invoices set notes='Customer-visible text', due_date=current_date where id='${inv}';
+    update reminder_rules set trigger_type='on_due', offset_days=0 where id='${rule}';
+    insert into workspaces values ('00000000-0000-0000-0000-000000000099') on conflict do nothing;
+    insert into invoices values ('00000000-0000-0000-0000-000000000099',
+      '00000000-0000-0000-0000-000000000099', current_date, null) on conflict do nothing;`);
+  sql(readFileSync('supabase/migrations/20261106090000_private_collection_holds.sql','utf8'));
+  const ownerContext = context('authenticated');
+  const adminContext = context('authenticated', admin);
+  const memberContext = context('authenticated', member);
+  const manualClaim = call('manual', null);
+  sql('truncate public.reminder_delivery_claims');
+
+  assert.throws(() => sql(memberContext + manage('read')), /access denied/);
+  for (const operation of ['note', 'hold', 'release']) {
+    assert.throws(() => sql(memberContext + manage(operation, "'private text'")), /access denied/);
+  }
+  assert.throws(() => sql(context('service_role') + manage('read')), /permission denied/);
+  assert.throws(() => sql(ownerContext + 'select private_note from invoice_collection_private'), /permission denied/);
+  assert.throws(() => sql(ownerContext + 'select reason from invoice_collection_hold_events'), /permission denied/);
+  assert.throws(() => sql(ownerContext + manage('read', 'null', 'null', '00000000-0000-0000-0000-000000000099')), /Invoice unavailable/);
+  assert.throws(() => sql(ownerContext + manage('hold', "'  '")), /reason is required/);
+  assert.throws(() => sql(ownerContext + manage('hold', "chr(9) || chr(10)")), /reason is required/);
+  assert.equal(JSON.parse(sql(ownerContext + manage('note', "'Internal only'"))).privateNote, 'Internal only');
+  assert.equal(JSON.parse(sql(adminContext + manage('read'))).privateNote, 'Internal only');
+  assert.equal(sql(`select notes from invoices where id='${inv}'`), 'Customer-visible text');
+
+  sql(`create function reject_test_hold_event() returns trigger language plpgsql as $$
+    begin raise exception 'fixture audit failed'; end $$;
+    create trigger reject_test_hold_event before insert on invoice_collection_hold_events
+    for each row execute function reject_test_hold_event();`);
+  assert.throws(() => sql(ownerContext + manage('hold', "'Disputed'")), /fixture audit failed/);
+  assert.equal(sql(memberContext + held), 'f');
+  sql('drop trigger reject_test_hold_event on invoice_collection_hold_events');
+
+  const lockKey = `hashtextextended('${ws}:${inv}', 0)`;
+  async function waitForLock() {
+    for (let i = 0; i < 30; i++) {
+      if (sql(`select pg_try_advisory_lock(${lockKey})`) === 'f') return;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.fail('Invoice lock was never held');
+  }
+
+  const holdFirst = sqlAsync(`begin; ${adminContext} ${manage('hold', "'Disputed'", "'2000-01-01'")} select pg_sleep(1); commit;`);
+  await waitForLock();
+  const blocked = sqlAsync(`${memberContext}${manualClaim}`);
+  await Promise.all([holdFirst, assert.rejects(blocked, /Collection hold active/)]);
+  assert.throws(() => sql(context() + call()), /Collection hold active/);
+  assert.equal(sql(memberContext + held), 't');
+  assert.equal(sql('select count(*) from reminder_delivery_claims'), '0');
+  assert.throws(() => sql(ownerContext + manage('release')), /reason is required/);
+  sql(ownerContext + manage('release', "'Resolved'"));
+  assert.equal(sql('select count(*) from reminder_delivery_claims'), '0');
+  assert.equal(sql(memberContext + held), 'f');
+
+  const claimFirst = sqlAsync(`begin; ${memberContext} ${manualClaim} select pg_sleep(1); commit;`);
+  await waitForLock();
+  const afterClaim = sqlAsync(adminContext + manage('hold', "'New dispute'"));
+  const [admitted] = await Promise.all([claimFirst, afterClaim]);
+  assert.equal(admitted.trim(), 't');
+  assert.equal(sql('select count(*) from reminder_delivery_claims'), '1');
+  assert.equal(sql('select count(*) from invoice_collection_hold_events'), '3');
+  assert.equal(sql(`select count(*) from invoice_collection_hold_events where
+    (actor_id='${admin}' and held and reason in ('Disputed','New dispute'))
+    or (actor_id='${user}' and not held and reason='Resolved')`), '3');
+});

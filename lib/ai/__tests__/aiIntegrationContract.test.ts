@@ -52,15 +52,17 @@ describe("AI integration contracts", () => {
     assert.doesNotMatch(actionSrc, /OpenAI/i);
   });
 
-  it("S — AI dialog uses existing WhatsApp URL builder", () => {
+  it("S — AI dialog delegates WhatsApp preparation to the hold-checked action", () => {
     const src = readFileSync(AI_DIALOG, "utf8");
-    assert.match(src, /buildWhatsAppClickToChatUrl/);
+    const action = readFileSync("app/[workspaceId]/collections/privateCollectionActions.ts", "utf8");
+    assert.match(src, /await prepareCollectionWhatsApp/);
+    assert.match(action, /const status = await checkCollectionHold[\s\S]*return \{ status, url: buildWhatsAppClickToChatUrl/);
     assert.doesNotMatch(src, /wa\.me/);
   });
 
   it("T — invalid phone disables WhatsApp while Copy remains", () => {
     const src = readFileSync(AI_DIALOG, "utf8");
-    assert.match(src, /disabled=\{!whatsAppUrl/);
+    assert.match(src, /disabled=\{!hasWhatsAppPhone/);
     assert.match(src, /handleCopy/);
     assert.match(src, /Copy/);
   });
