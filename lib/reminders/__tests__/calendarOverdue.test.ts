@@ -514,6 +514,25 @@ describe("send path overdue contract", () => {
 });
 
 describe("reminder email overdue accuracy scenarios", () => {
+  it("neutral fallback distinguishes due today, future, overdue and unknown dates", () => {
+    const options = {
+      businessName: "Acme", clientName: "Client", invoiceNumber: "INV-20",
+      referenceDate: "2026-08-10", outstandingAmount: "$25.00",
+    };
+    for (const [dueDate, daysOverdue, expected] of [
+      ["2026-08-10", 0, /is due today/],
+      ["2026-08-12", 0, /is due on Aug/],
+      ["2026-08-09", 1, /is 1 day overdue/],
+      [null, 0, /Payment reminder for invoice #INV-20/],
+    ] as const) {
+      const { html, text } = renderReminderEmail({ ...options, dueDate, daysOverdue });
+      for (const body of [html, text]) {
+        assert.match(body, expected);
+        assert.doesNotMatch(body, /friendly reminder|earliest convenience/);
+        if (!daysOverdue) assert.doesNotMatch(body, /overdue/i);
+      }
+    }
+  });
   function emailDaysOverdue(params: {
     dueDate: string;
     sendInstant: Date;

@@ -705,7 +705,7 @@ export async function sendReminderForInvoice(
   // Prepare subject and main message (plain text; HTML shell applied below)
   const invoiceNumberLabel = invoice.invoice_number || invoice.id;
   let subject = `Payment reminder: Invoice #${invoiceNumberLabel}`;
-  let mainMessagePlain = `This is a friendly reminder that invoice #${invoiceNumberLabel} is due.`;
+  let mainMessagePlain = "";
 
   // If we have template data, try to render it
   if (templateData && (resolvedTemplateId || ruleBoundReminderTemplateId)) {
@@ -800,6 +800,7 @@ export async function sendReminderForInvoice(
     paymentInstructions: settings?.payment_other_instructions,
     invoiceNumber: invoiceNumberLabel,
     dueDate: invoiceView.due_date,
+    referenceDate: overdueReferenceDate,
     totalAmount: totalAmountFormatted,
     outstandingAmount: outstandingFormatted,
     daysOverdue,

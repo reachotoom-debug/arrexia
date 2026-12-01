@@ -75,6 +75,18 @@ test('reminder email copy preserves rule template content over SMTP',async()=>{
     a.match(body, /Custom reminder for #?INV-TEST\./);
     a.match(body, /Use the invoice number as your reference\./);
     a.doesNotMatch(body, /Dear Sam|PRIVATE-COLLECTION-20-FIXTURE/);
+    a.doesNotMatch(body, /at your earliest convenience/);
+  }
+});
+test('neutral fallback reaches fake delivery for an overdue invoice',async()=>{
+  const f = fixture();
+  const result = await f.reminder({workspaceId:w,invoiceId:'invoice',supabase:f.db});
+  a.equal(result.status, 'sent');
+  const [{html, text, replyTo}] = f.sends;
+  a.equal(replyTo, f.addresses[w]);
+  for (const body of [html, text]) {
+    a.match(body, /invoice #INV-TEST is \d+ days? overdue/i);
+    a.doesNotMatch(body, /friendly reminder|earliest convenience/);
   }
 });
 test('reminder email copy omits blank payment instructions',async()=>{

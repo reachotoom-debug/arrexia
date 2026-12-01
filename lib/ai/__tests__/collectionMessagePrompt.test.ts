@@ -29,6 +29,15 @@ const baseFacts: CollectionMessageFacts = {
 };
 
 describe("collectionMessage prompts", () => {
+  it("Final Notice limits urgency to wording and authoritative facts", () => {
+    const prompt = buildCollectionMessageUserPrompt(baseFacts, "final_notice");
+    assert.match(prompt, /final reminder wording/i);
+    assert.doesNotMatch(prompt, /strong escalation/i);
+    assert.match(COLLECTION_MESSAGE_SYSTEM_PROMPT, /never imply that a final notice starts an escalation workflow/i);
+    assert.match(COLLECTION_MESSAGE_SYSTEM_PROMPT, /service suspension/i);
+    assert.match(COLLECTION_MESSAGE_SYSTEM_PROMPT, /legal consequences/i);
+    assert.match(COLLECTION_MESSAGE_SYSTEM_PROMPT, /only describe an invoice as overdue if IS_OVERDUE is "yes"/i);
+  });
   it("F — all four tones are supported", () => {
     for (const tone of COLLECTION_MESSAGE_TONES) {
       const prompt = buildCollectionMessageUserPrompt(baseFacts, tone);

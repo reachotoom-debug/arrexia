@@ -6,6 +6,8 @@
 import { extractFirstName } from "@/lib/actions/morningGreeting";
 import { getConfiguredAppUrl } from "@/lib/config/appUrl";
 import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
+import { normalizeCalendarDateString } from "@/lib/reminders/calendarOverdue";
+import { differenceCalendarDays } from "@/lib/reminders/ruleTrigger";
 
 const NAVY = "#0f172a";
 const BLUE = "#2563eb";
@@ -448,6 +450,7 @@ export type ReminderEmailOptions = {
   paymentInstructions?: string | null;
   invoiceNumber: string;
   dueDate?: string | null;
+  referenceDate?: string | null;
   totalAmount?: string | null;
   outstandingAmount?: string | null;
   daysOverdue?: number | null;
@@ -457,21 +460,23 @@ export type ReminderEmailOptions = {
 };
 
 function buildDefaultReminderMainMessage(options: ReminderEmailOptions): string {
-  const amount = options.outstandingAmount || options.totalAmount;
-  const dueDate = formatDisplayDatePlain(options.dueDate);
+  const invoice = `invoice #${options.invoiceNumber}`;
+  const dueDate = normalizeCalendarDateString(options.dueDate);
+  const referenceDate = normalizeCalendarDateString(options.referenceDate);
+  const daysPastDue = referenceDate && dueDate
+    ? differenceCalendarDays(referenceDate, dueDate)
+    : options.daysOverdue ?? 0;
+  let message = `Payment reminder for ${invoice}.`;
 
-  let message = `This is a friendly reminder that invoice #${options.invoiceNumber}`;
-  if (amount) {
-    message += ` for ${amount}`;
+  if (dueDate && daysPastDue != null && daysPastDue > 0) {
+    message = `Payment for ${invoice} is ${daysPastDue} day${daysPastDue === 1 ? "" : "s"} overdue.`;
+  } else if (dueDate && referenceDate && daysPastDue === 0) {
+    message = `Payment for ${invoice} is due today.`;
+  } else if (dueDate && referenceDate && daysPastDue != null && daysPastDue < 0) {
+    message = `Payment for ${invoice} is due on ${formatDisplayDatePlain(dueDate)}.`;
   }
-  message += ` was due on ${dueDate}`;
-  if (options.daysOverdue != null && options.daysOverdue > 0) {
-    message += ` (${options.daysOverdue} day${options.daysOverdue === 1 ? "" : "s"} ago)`;
-  }
-  message += ".";
-  message += "\n\nIf you already made the payment, please ignore this message.";
 
-  return message;
+  return `${message}\n\nIf you already made the payment, please ignore this message.`;
 }
 
 export function renderReminderEmail(
@@ -506,7 +511,6 @@ export function renderReminderEmail(
     greeting: options.clientName ? `Hello ${options.clientName},` : "Hello,",
     mainMessage,
     summaryRows,
-    infoBoxNote: "Please arrange payment at your earliest convenience.",
     paymentInstructions: options.paymentInstructions,
     ctaButton: options.invoiceViewUrl
       ? { label: "View Invoice", url: options.invoiceViewUrl }
