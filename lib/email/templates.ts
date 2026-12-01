@@ -55,6 +55,7 @@ export type EmailShellOptions = {
   mainMessage: string;
   summaryRows?: SummaryRow[];
   infoBoxNote?: string;
+  paymentInstructions?: string | null;
   ctaButton?: { label: string; url: string } | null;
 };
 
@@ -304,6 +305,7 @@ export function renderEmailShell(options: EmailShellOptions): { html: string; te
   const summaryRows = options.summaryRows ?? [];
   const summaryHtml = renderSummaryTable(summaryRows);
   const infoBoxHtml = renderInfoBox(options.infoBoxNote);
+  const paymentInstructions = options.paymentInstructions?.trim().replace(/\r\n?/g, "\n");
   const button = renderEmailButton(
     options.ctaButton?.label ?? "View Invoice",
     options.ctaButton?.url
@@ -341,6 +343,7 @@ export function renderEmailShell(options: EmailShellOptions): { html: string; te
               <p style="margin:0;font-size:15px;line-height:1.75;color:#334155;">${mainMessageHtml}</p>
               ${summaryHtml}
               ${infoBoxHtml}
+              ${paymentInstructions ? `<p style="margin:20px 0 0;font-size:15px;line-height:1.75;color:#334155;"><strong>Payment instructions</strong><br />${plainMultilineToHtml(paymentInstructions)}</p>` : ""}
               ${button.html}
               ${signature.html}
             </td>
@@ -357,7 +360,7 @@ export function renderEmailShell(options: EmailShellOptions): { html: string; te
 </body>
 </html>`;
 
-  const text = [
+  const textBeforePayment = [
     options.businessName,
     badgeLabel,
     "",
@@ -365,14 +368,21 @@ export function renderEmailShell(options: EmailShellOptions): { html: string; te
     options.mainMessage,
     buildSummaryRowsText(summaryRows),
     options.infoBoxNote?.trim() ? `\n${options.infoBoxNote.trim()}` : "",
+  ];
+  const textAfterPayment = [
     button.text,
     signature.text,
     "",
     footer.text,
-  ]
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  ];
+  const formatText = (lines: string[]) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const text = paymentInstructions
+    ? [
+        formatText(textBeforePayment),
+        `Payment instructions\n${paymentInstructions}`,
+        formatText(textAfterPayment),
+      ].join("\n\n")
+    : formatText([...textBeforePayment, "", ...textAfterPayment]);
 
   return { html, text };
 }
@@ -434,7 +444,8 @@ export function renderInvoiceEmail(
 export type ReminderEmailOptions = {
   businessName: string;
   logoUrl?: string | null;
-  clientName: string;
+  clientName: string | null;
+  paymentInstructions?: string | null;
   invoiceNumber: string;
   dueDate?: string | null;
   totalAmount?: string | null;
@@ -492,10 +503,11 @@ export function renderReminderEmail(
     businessName: options.businessName,
     logoUrl: options.logoUrl,
     badge: "payment_reminder",
-    greeting: `Hello ${options.clientName},`,
+    greeting: options.clientName ? `Hello ${options.clientName},` : "Hello,",
     mainMessage,
     summaryRows,
     infoBoxNote: "Please arrange payment at your earliest convenience.",
+    paymentInstructions: options.paymentInstructions,
     ctaButton: options.invoiceViewUrl
       ? { label: "View Invoice", url: options.invoiceViewUrl }
       : null,

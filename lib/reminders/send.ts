@@ -48,7 +48,7 @@ type InvoiceRow = Database["public"]["Tables"]["invoices"]["Row"];
 type ClientRow = Database["public"]["Tables"]["clients"]["Row"];
 type ClientForReminder = Pick<
   Database["public"]["Tables"]["clients"]["Row"],
-  "id" | "name" | "email" | "archived_at" | "is_active"
+  "id" | "name" | "company" | "email" | "archived_at" | "is_active"
 >;
 type MessageTemplateRow = Database["public"]["Tables"]["message_templates"]["Row"];
 type ReminderRuleRow = Database["public"]["Tables"]["reminder_rules"]["Row"];
@@ -388,7 +388,7 @@ export async function sendReminderForInvoice(
   {
     const { data: eligibleClientData, error: eligibleClientError } = await supabase
       .from("clients")
-      .select("id, name, email, archived_at, is_active")
+      .select("id, name, company, email, archived_at, is_active")
       .eq("id", invoiceView.client_id)
       .eq("workspace_id", workspaceId)
       .is("archived_at", null)
@@ -430,7 +430,7 @@ export async function sendReminderForInvoice(
   if (!client) {
     const { data: fallbackClientData, error: fallbackClientError } = await supabase
       .from("clients")
-      .select("id, name, email, archived_at, is_active")
+      .select("id, name, company, email, archived_at, is_active")
       .eq("id", invoiceView.client_id)
       .eq("workspace_id", workspaceId)
       .maybeSingle();
@@ -753,7 +753,7 @@ export async function sendReminderForInvoice(
   const { data: settings } = await supabase
     .from("settings")
     .select(
-      "email_provider, from_name, from_email, workspace_display_name, branding_business_legal_name, business_name, workspace_logo_url, logo_url"
+      "email_provider, from_name, from_email, workspace_display_name, branding_business_legal_name, business_name, workspace_logo_url, logo_url, payment_other_instructions"
     )
     .eq("workspace_id", workspaceId)
     .maybeSingle();
@@ -796,7 +796,8 @@ export async function sendReminderForInvoice(
   const emailContent = renderReminderEmail({
     businessName,
     logoUrl: workspaceLogoUrl,
-    clientName: client.name || "Client",
+    clientName: client.name?.trim() || client.company?.trim() || null,
+    paymentInstructions: settings?.payment_other_instructions,
     invoiceNumber: invoiceNumberLabel,
     dueDate: invoiceView.due_date,
     totalAmount: totalAmountFormatted,

@@ -12,8 +12,8 @@ function fixture(workspace=w,provider='resend',privacy){
  f.db={rpc:async(name,input)=>{a.equal(name,'claim_reminder_delivery');const key=input.p_workspace_id+input.p_invoice_id;if(f.claims.has(key))return {data:false,error:null};f.claims.add(key);return {data:true,error:null};},from(table){
   let inserted=false,query={};const chain={select(){return chain;},eq(k,v){query[k]=v;return chain;},is(){return chain;},gt(){return chain;},order(){return chain;},insert(row){inserted=true;f.history.push(row);return chain;},
    result(){if(inserted)return {data:{id:'history'},error:null};let data=table==='invoices'||table==='invoices_view'?{id:'invoice',workspace_id:workspace,organization_id:'org',client_id:'client',invoice_number:'INV-TEST',base_status:'sent',status:'sent',due_date:'2026-10-01',issue_date:'2026-09-01',total:100,amount:100,paid:0,outstanding:100,currency:'USD',clients:{id:'client',name:'Synthetic',email:'customer@example.test'}}
-   :table==='clients'?{id:'client',name:'Synthetic',email:'customer@example.test',is_active:true,archived_at:null}
-   :table==='settings'?{timezone:'UTC',email_provider:provider}
+   :table==='clients'?{id:'client',name:'Synthetic',email:'customer@example.test',is_active:true,archived_at:null,...f.clientCopy}
+   :table==='settings'?{timezone:'UTC',email_provider:provider,payment_other_instructions:f.paymentInstructions}
    :table==='workspaces'?{name:'Synthetic'}
    :table==='workspace_email_settings'?{smtp_host:'smtp.example.invalid',smtp_port:587,from_email:'custom@example.test',from_name:'Custom workspace',use_tls:true}:[];
    if((table==='invoices'||table==='invoices_view')&&query.workspace_id!==workspace)data=null;
@@ -28,7 +28,7 @@ function fixture(workspace=w,provider='resend',privacy){
   '@/lib/billing/entitlementGuard':{assertManualReminderQuotaAvailable:async()=>{},assertAutomatedReminderExecutionEntitlement:async()=>({ok:true}),reserveManualEmailReminderSlot:async()=>null,reserveAutomatedReminderSlot:async()=>({ok:true,reservation:null}),releaseTrialUsageReservation:async()=>{},finalizeTrialUsageReservation:async()=>{}},
   '@/lib/workspaces/getWorkspaceOrganizationId':{getWorkspaceOrganizationId:async()=> 'org'},
   '@/lib/invoices/ensurePublicAccessToken':{ensurePublicInvoiceUrl:async()=> 'https://example.invalid/invoice'},
-  '@/lib/reminders/ruleTemplate':{resolveGenericManualTemplate:async()=>({resolvedTemplateId:null,templateData:null}),fetchRuleBoundTemplate:async()=>({ok:true,template:{subject:'Fixture',body:'Fixture reminder'},rule:{trigger_type:'after_due',offset_days:1},reminderTemplateId:'template',logTemplateId:'template'})},
+  '@/lib/reminders/ruleTemplate':{resolveGenericManualTemplate:async()=>({resolvedTemplateId:null,templateData:null}),fetchRuleBoundTemplate:async()=>({ok:true,template:{subject:'Fixture',body:f.templateBody ?? 'Fixture reminder'},rule:{trigger_type:'after_due',offset_days:1},reminderTemplateId:'template',logTemplateId:'template'})},
   '@/lib/reminders/ruleOccurrenceGuard':{checkRuleOccurrenceDuplicateBeforeSend:async()=>({blocked:false,scheduledDate:'2026-11-05'}),loadRuleOccurrenceHistory:async()=>[]},
   nodemailer:{createTransport:()=>({sendMail:async input=>{f.sends.push(input);return {messageId:'fake-smtp'};}})},
   './pdf':{generateInvoicePdf:privacy?.renderPdf ?? (async()=>Buffer.from('fake pdf'))},
@@ -39,6 +39,53 @@ function fixture(workspace=w,provider='resend',privacy){
  f.reminder=load('lib/reminders/send.ts',stubs).sendReminderForInvoice;
  return f;
 }
+test('reminder email copy uses the contact, then company, then a neutral greeting',async()=>{
+  for (const [name, company, greeting] of [
+    ['  Sam & Lee  ', 'Example Ltd', 'Hello Sam & Lee,'],
+    ['  ', '  Example Ltd  ', 'Hello Example Ltd,'],
+    ['  ', null, 'Hello,'],
+  ]) {
+    const f = fixture();
+    f.clientCopy = {name, company};
+    f.paymentInstructions = '  Use invoice <INV-TEST> as the reference.\r\n\r\n\r\nInclude A & B.  ';
+    const result = await f.reminder({workspaceId:w,invoiceId:'invoice',supabase:f.db});
+    a.equal(result.status, 'sent');
+    const [{html, text}] = f.sends;
+    a.ok(text.includes(greeting));
+    a.ok(html.includes(greeting.replace('&', '&amp;')));
+    a.ok(text.includes('Payment instructions\nUse invoice <INV-TEST> as the reference.\n\n\nInclude A & B.'));
+    a.ok(html.includes('Use invoice &lt;INV-TEST&gt; as the reference.<br /><br /><br />Include A &amp; B.'));
+  }
+});
+test('reminder email copy preserves rule template content over SMTP',async()=>{
+  const marker = 'PRIVATE-COLLECTION-20-FIXTURE';
+  const f = fixture(w, 'smtp', {marker});
+  f.clientCopy = {name:'Sam', company:'Example Ltd'};
+  f.templateBody = 'Dear {{client_name}},\n\nCustom reminder for {{invoice_number}}.';
+  f.paymentInstructions = 'Use the invoice number as your reference.';
+  const result = await f.reminder({
+    workspaceId:w, invoiceId:'invoice', source:'auto_cron', ruleId:'rule', supabase:f.db,
+  });
+  a.equal(result.status, 'sent');
+  a.equal(f.sends.length, 1);
+  const [{html, text, replyTo}] = f.sends;
+  a.equal(replyTo, f.addresses[w]);
+  for (const body of [html, text]) {
+    a.match(body, /Hello Sam,/);
+    a.match(body, /Custom reminder for #?INV-TEST\./);
+    a.match(body, /Use the invoice number as your reference\./);
+    a.doesNotMatch(body, /Dear Sam|PRIVATE-COLLECTION-20-FIXTURE/);
+  }
+});
+test('reminder email copy omits blank payment instructions',async()=>{
+  const f = fixture();
+  f.paymentInstructions = ' \r\n ';
+  const result = await f.reminder({workspaceId:w,invoiceId:'invoice',supabase:f.db});
+  a.equal(result.status, 'sent');
+  const [{html, text}] = f.sends;
+  a.doesNotMatch(html, /Payment instructions/i);
+  a.doesNotMatch(text, /Payment instructions/i);
+});
 test('actual invoice sender scopes routing to its loaded workspace; lookup failure prevents provider',async()=>{
  for(const workspace of [w,other]){const f=fixture(workspace);a.equal((await f.invoice({workspaceId:workspace,invoiceId:'invoice',toEmail:'customer@example.test'})).success,true);a.equal(f.sends[0].replyTo,f.addresses[workspace]);a.equal(f.sends[0].category,'invoice');
  f.sends=[];f.routeFail=true;a.equal((await f.invoice({workspaceId:workspace,invoiceId:'invoice',toEmail:'customer@example.test'})).success,false);a.equal(f.sends.length,0);
