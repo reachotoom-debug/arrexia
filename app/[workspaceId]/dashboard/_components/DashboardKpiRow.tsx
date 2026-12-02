@@ -19,12 +19,15 @@ export function DashboardKpiRow({
 }: DashboardKpiRowProps) {
   if (!summary) return null;
 
-  const { totals, defaultCurrency: workspaceCurrency } = summary;
+  const { totals, dueToDateCollection, defaultCurrency: workspaceCurrency } = summary;
   const currencyCode = currency ?? workspaceCurrency ?? "USD";
   const collectionRate =
     totals.totalInvoiced > 0
       ? (totals.totalCollected / totals.totalInvoiced) * 100
       : null;
+  const dueToDateRate = dueToDateCollection.issued > 0
+    ? (dueToDateCollection.paid / dueToDateCollection.issued) * 100
+    : null;
   const avgPaymentTermsDays = totals.avgPaymentTermsDays ?? null;
   const avgDaysToPay = totals.avgDaysToPay ?? null;
 
@@ -54,6 +57,12 @@ export function DashboardKpiRow({
         }
         subtext="Paid / issued invoice value · excludes drafts/voids"
         intent={collectionRate !== null && collectionRate >= 85 ? "success" : "default"}
+        icon={TrendingUp}
+      />
+      <KPI
+        title="Due-to-date collection rate"
+        value={dueToDateRate === null ? "Unavailable" : `${dueToDateRate.toFixed(1)}%`}
+        subtext={`${fmt(dueToDateCollection.paid)} paid ÷ ${fmt(dueToDateCollection.issued)} issued · ${currencyCode} invoices due through ${dueToDateCollection.businessDate} · excludes drafts/voids`}
         icon={TrendingUp}
       />
       <KPI

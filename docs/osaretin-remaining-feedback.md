@@ -6,7 +6,7 @@ Baseline is released and reconciled `8fc0261`. Items were checked against Osaret
 | --- | --- |
 | #8 payment timing | Implemented locally. Client details show observed days to full payment and early/late timing beside contractual terms, by currency, with a 90-day workspace calendar window and qualifying invoice counts. |
 | #9 expected payment dates | Estimates, commitments, client lateness history and weekly cash projection remain enhancements pending definition. Upcoming due dates are contractual. |
-| #10 collection rate | The lifetime rate remains paid ÷ issued value. A due-only comparison or additional cohort rate remains a product decision. Existing issue-cohort copy clarifies paid-to-date. |
+| #10 collection rate | Implemented locally. Overview shows the due-to-date collection rate beside the lifetime rate, with paid and issued amounts per currency for invoices due through the workspace business date. Paid value is capped per invoice. |
 | #11 DSO | Terms-based DSO removed. Observed payment speed by full-payment month and client is implemented locally on Performance for each dashboard currency, using the same 90-day window. Finance DSO remains open. |
 | #12 aging summary | Added the requested AR Focus table for 1–30, 31–60 and 61+ days, with counts and overdue outstanding in the selected currency. |
 | #13 overdue clients | Amounts already display. Added shares of the full selected-currency overdue total. |
@@ -26,5 +26,5 @@ Baseline is released and reconciled `8fc0261`. Items were checked against Osaret
 ## Product decisions
 
 - **Expected payment date.** Choose a manually recorded commitment, an estimated date, or both. Recommend distinct fields. For an estimate, start with the customer's median signed days relative to the contractual due date across at least five comparable settled invoices in the same workspace and currency over the preceding 12 months. Show sample size and label the date as estimated. Show no estimate when history is insufficient or the result has passed. Never infer a commitment.
-- **Collection performance.** Choose whether to add a due-only rate beside the lifetime rate. Recommend both labels, using paid-to-date ÷ issued value from invoices due through the workspace business date for the due-only rate. Chronological performance would require a separate fixed-horizon cohort definition. Keep calendar-period receipts separate.
+- **Collection performance.** A fixed-horizon cohort measure remains a separate product decision. Overview reports lifetime and due-to-date rates alongside calendar-period receipts.
 - **Finance DSO.** Recommend average opening and closing receivables divided by net credit sales over 90 days, multiplied by 90, per currency. Confirm the definition and availability of trustworthy historical balances and net credit sales before publishing the metric.

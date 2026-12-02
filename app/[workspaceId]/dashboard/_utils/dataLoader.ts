@@ -32,6 +32,7 @@ import {
   buildObservedPaymentSpeed,
   getObservedPaymentDays,
   getObservedSettlements,
+  summarizeDueToDateCollection,
   summarizeOverdueAging,
   sumPaymentsReceivedInLast30CalendarDays,
 } from "./dashboardOverviewMetrics";
@@ -987,11 +988,9 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
     paymentsRaw = paymentsResult.data ?? [];
   }
 
-  const paymentsReceivedLast30 = sumPaymentsReceivedInLast30CalendarDays(
-    paymentsRaw.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === defaultCurrency),
-    workspaceTimeZone,
-    now
-  );
+  const scopedPayments = paymentsRaw.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === defaultCurrency);
+  const paymentsReceivedLast30 = sumPaymentsReceivedInLast30CalendarDays(scopedPayments, workspaceTimeZone, now);
+  const businessDate = resolveWorkspaceEvaluationDate(now, workspaceTimeZone);
 
   const currencyInvoices = invoicesRaw.filter(inv => (inv.currency?.trim().toUpperCase() || fallbackCurrency) === defaultCurrency);
   const invoiceActivity = {
@@ -1019,6 +1018,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
   const totalInvoicedAllTime = safeInvoices.reduce((sum, inv) => sum + inv.totalAmount, 0);
   const totalCollectedAllTime = safeInvoices.reduce((sum, inv) => sum + inv.paidAmount, 0);
   const totalOutstandingNow = safeInvoices.reduce((sum, inv) => sum + inv.outstanding, 0);
+  const dueToDateCollection = summarizeDueToDateCollection(safeInvoices, scopedPayments, businessDate);
 
   // Overdue amount: sum of outstanding for all overdue, non-archived, non-draft/non-void invoices_view rows.
   const overdueAmountNow = safeInvoices
@@ -1047,7 +1047,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
     return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
   });
   const receivedByMonth = buildPaymentMonthlySeries(
-    paymentsRaw.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === defaultCurrency), receiptMonths, workspaceTimeZone,
+    scopedPayments, receiptMonths, workspaceTimeZone,
   );
   const totalCollected12m = receivedByMonth.slice(12).reduce((sum, row) => sum + row.amount, 0);
 
@@ -1055,8 +1055,8 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
   const avgPaymentTermsDays = calculateAveragePaymentTermsDays(safeInvoices, threeMonthsAgo);
   const avgDaysToPay = averageObservedPaymentDays(getObservedPaymentDays(
     safeInvoices,
-    paymentsRaw.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === defaultCurrency),
-    resolveWorkspaceEvaluationDate(now, workspaceTimeZone)
+    scopedPayments,
+    businessDate
   ).values());
 
   // Calculate totals for previous 12 months (for deltas)
@@ -1151,6 +1151,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
   return {
     defaultCurrency,
     invoiceActivity,
+    dueToDateCollection,
     totals: {
       totalInvoiced: totalInvoicedAllTime,
       totalCollected: totalCollectedAllTime,

@@ -23,6 +23,32 @@ function isEligiblePaymentStatus(status: string | null): boolean {
   return ELIGIBLE_PAYMENT_STATUSES.has(status);
 }
 
+/** Due-date cohort for a single workspace and currency, using current effective ledger payments. */
+export function summarizeDueToDateCollection(
+  invoices: ReadonlyArray<{ id: string; totalAmount: number; dueDate: string | null }>,
+  payments: ReadonlyArray<PaymentRowForDashboard & { invoice_id: string | null }>,
+  businessDate: string
+) {
+  const dueInvoices = invoices.filter(invoice =>
+    invoice.dueDate && invoice.dueDate <= businessDate
+  );
+  const paidByInvoice = new Map(dueInvoices.map(invoice => [invoice.id, 0]));
+  for (const payment of payments) {
+    if (!payment.invoice_id || !isEligiblePaymentStatus(payment.status)) continue;
+    const paid = paidByInvoice.get(payment.invoice_id);
+    if (paid === undefined) continue;
+    paidByInvoice.set(payment.invoice_id, paid + toNumber(payment.net_amount ?? payment.amount));
+  }
+
+  let paid = 0;
+  let issued = 0;
+  for (const invoice of dueInvoices) {
+    issued += invoice.totalAmount;
+    paid += Math.min(paidByInvoice.get(invoice.id) ?? 0, invoice.totalAmount);
+  }
+  return { businessDate, paid, issued };
+}
+
 type SettlementInvoice = {
   id: string;
   totalAmount: number;

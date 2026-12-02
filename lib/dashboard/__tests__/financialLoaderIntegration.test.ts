@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as server from "@/lib/supabase/server";
 import { getDashboardCurrencies, getDashboardData, getDashboardSummary } from "@/app/[workspaceId]/dashboard/_utils/dataLoader";
 import { ObservedPaymentSpeedTable } from "@/app/[workspaceId]/dashboard/_components/ObservedPaymentSpeed";
+import { DashboardKpiRow } from "@/app/[workspaceId]/dashboard/_components/DashboardKpiRow";
 import { buildClientObservedPaymentSpeed } from "@/app/[workspaceId]/dashboard/_utils/dashboardOverviewMetrics";
 import { loadObservedPaymentRows } from "@/lib/dashboard/observedPaymentLoader";
 import { getEligibleReminders } from "@/lib/reminders/getEligibleReminders";
@@ -39,6 +40,57 @@ function install(tables: Record<string, Row[]>, failTable?: string) {
   return mock.method(server, "supabaseServer", async () => database(tables, failTable) as never);
 }
 const settings = [{ workspace_id: "w", default_currency: "USD", timezone: "Asia/Amman" }];
+it("shows paid-to-date on eligible invoices due through the workspace date, capped per invoice and scoped by currency", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-30T22:30:00Z") });
+  const invoice = { workspace_id: "w", base_status: "sent", due_date: "2026-09-30", total: 100, paid: 100, currency: "USD" };
+  const payment = (invoice_id: string, amount: number) => ({
+    workspace_id: "w", invoice_id, amount, currency: "USD", status: "completed",
+  });
+  const spy = install({ settings, invoices_view: [
+    { ...invoice, id: "partial", paid: 40 },
+    { ...invoice, id: "today", due_date: "2026-10-01", paid: 50 },
+    { ...invoice, id: "overpaid", paid: 180 },
+    { ...invoice, id: "future", due_date: "2026-10-02" },
+    { ...invoice, id: "no-due-date", due_date: null },
+    { ...invoice, id: "draft", base_status: "draft" },
+    { ...invoice, id: "void", base_status: "void" },
+    { ...invoice, id: "archived", archived_at: "2026-09-29" },
+    { ...invoice, id: "foreign", workspace_id: "other" },
+    { ...invoice, id: "euro", currency: "EUR", total: 80, paid: 20 },
+    { ...invoice, id: "zero", currency: "GBP", total: 0, paid: 0 },
+  ], payments_view: [
+    { ...payment("partial", 45), net_amount: 40 },
+    { ...payment("today", 50), status: "paid" },
+    { ...payment("overpaid", 180), status: null },
+    payment("future", 100),
+    payment("no-due-date", 100),
+    payment("draft", 100),
+    payment("void", 100),
+    payment("archived", 100),
+    payment("foreign", 100),
+    ...["pending", "failed", "refunded", "reversed"].map(status => ({ ...payment("partial", 100), status })),
+    { ...payment("partial", 100), archived_at: "2026-09-29" },
+    { ...payment("partial", 100), workspace_id: "other" },
+    { ...payment("partial", 100), currency: "EUR" },
+    { ...payment("euro", 20), currency: "EUR" },
+  ] });
+  try {
+    const usd = await getDashboardSummary("w", "USD");
+    const eur = await getDashboardSummary("w", "EUR");
+    const gbp = await getDashboardSummary("w", "GBP");
+    assert.deepEqual(usd.dueToDateCollection, { businessDate: "2026-10-01", paid: 190, issued: 300 });
+    assert.deepEqual(eur.dueToDateCollection, { businessDate: "2026-10-01", paid: 20, issued: 80 });
+    assert.deepEqual(gbp.dueToDateCollection, { businessDate: "2026-10-01", paid: 0, issued: 0 });
+    assert.equal(usd.totals.totalCollected, 470);
+    assert.equal(usd.totals.totalInvoiced, 500);
+    const markup = renderToStaticMarkup(createElement(DashboardKpiRow, { summary: usd }));
+    assert.match(markup, /Lifetime Collection Rate[\s\S]*94\.0%/);
+    assert.match(markup, /Due-to-date collection rate[\s\S]*63\.3%[\s\S]*\$190\.00 paid ÷ \$300\.00 issued[\s\S]*USD invoices due through 2026-10-01/);
+    const emptyMarkup = renderToStaticMarkup(createElement(DashboardKpiRow, { summary: gbp }));
+    assert.match(emptyMarkup, /Due-to-date collection rate[\s\S]*Unavailable/);
+  } finally { spy.mock.restore(); mock.timers.reset(); }
+});
+
 it("draft-only EUR remains in Invoices without creating a second KPI currency", async () => {
   const base = {workspace_id:"w",archived_at:null,total:100,paid:0,outstanding:100};
   const spy = install({settings,invoices_view:[
