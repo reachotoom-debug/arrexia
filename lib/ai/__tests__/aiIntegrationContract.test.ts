@@ -16,11 +16,12 @@ const COLLECTIONS_TABLE = "app/[workspaceId]/collections/_components/Collections
 const LOAD_CONTEXT = "lib/ai/loadAuthoritativeCollectionContext.ts";
 
 describe("AI integration contracts", () => {
-  it("P — browser action input contains only workspaceId/invoiceId/tone", () => {
+  it("P — browser action accepts draft options and leaves invoice facts server-side", () => {
     const src = readFileSync(SERVER_ACTION, "utf8");
     assert.match(src, /workspaceId: z\.string\(\)\.uuid\(\)/);
     assert.match(src, /invoiceId: z\.string\(\)\.uuid\(\)/);
     assert.match(src, /tone: z\.enum\(COLLECTION_MESSAGE_TONES\)/);
+    assert.match(src, /approvedFinalNotice: approvedFinalNoticeSchema\.optional\(\)/);
     assert.doesNotMatch(src, /outstanding:/);
     assert.doesNotMatch(src, /clientName:/);
     assert.doesNotMatch(src, /businessName:/);

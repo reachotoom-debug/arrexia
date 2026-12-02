@@ -74,6 +74,7 @@ export function buildCollectionMessageUserPrompt(
     tone === "final_notice"
       ? `- Open the body with a final notice from ${facts.businessName} regarding invoice ${facts.invoiceNumber}. Avoid a generic payment-reminder opening.`
       : `- States this is a payment reminder from ${facts.businessName} regarding invoice ${facts.invoiceNumber}.`,
+    tone === "final_notice" ? "- Omit requested payment dates and next steps from the generated prose." : "",
     `- Includes outstanding exactly as its own line: Outstanding: ${facts.outstandingFormatted}`,
     `- Includes due date exactly as its own line: Due date: ${facts.dueDateFormatted}`,
     facts.latestPaymentDateFormatted

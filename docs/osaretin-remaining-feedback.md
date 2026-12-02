@@ -13,7 +13,7 @@ Baseline is released and reconciled `8fc0261`. Items were checked against Osaret
 | #14 status chart | Confirmed the chart uses full invoice values. Labeled the chart and series accordingly, and included overdue part-paid invoices in the overdue group. |
 | #15 payments line | Straight line and all month labels on the Performance chart. The chart scrolls within its own container when needed. |
 | #17 AI history | Latest qualifying payment for the current invoice is live. Broader customer history, verified settlement timing and dispute-aware drafting remain open. Private notes stay excluded. |
-| #19 tone | Four tones and neutral reminder fallbacks are live. The reconciliation disclaimer and the Final Notice AI opening are corrected locally. Final Notice deadlines and approved next steps remain open. |
+| #19 tone | Four tones and neutral reminder fallbacks are live. The reconciliation disclaimer and Final Notice AI opening are corrected locally. Owners and admins can approve an optional requested payment date and manual follow-up for one draft. Approval history and automated follow-up are outside this scope. |
 | #22 payment records | Clarified the record-share KPI and separated payment dates from record creation timestamps. |
 | #23 phone | Restore the matching country dial prefix on legacy international numbers in client cards and invoice detail. Stored destinations are preserved. |
 | #24 balances | Keep total outstanding neutral and identify overdue clients with text. Selection checkboxes remain available. |

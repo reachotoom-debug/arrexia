@@ -8,6 +8,7 @@ import {
   isPublicInvoiceUrl,
   extractPublicInvoiceTokenFromUrl,
 } from "@/lib/invoices/publicInvoiceUrl";
+import { hasReservedFinalNoticeLine } from "./finalNoticeInputs";
 
 export const COLLECTION_MESSAGE_MAX_LENGTH = 1200;
 
@@ -190,6 +191,10 @@ export function validateCollectionMessageOutput(
     /\b(?:ignore|disregard) this (?:email|message|notice|reminder)\b/i.test(trimmed)
   ) {
     return { ok: false, reason: "invalid_disclaimer" };
+  }
+
+  if (hasReservedFinalNoticeLine(trimmed)) {
+    return { ok: false, reason: "unapproved_final_notice_line" };
   }
 
   return { ok: true, message: trimmed };

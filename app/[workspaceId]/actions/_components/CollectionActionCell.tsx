@@ -8,6 +8,7 @@ import type { CollectionActionExecution } from "@/lib/actions/resolveCollectionA
 
 type CollectionActionCellProps = {
   workspaceId: string;
+  canApproveFinalNotice?: boolean;
   invoiceId: string;
   invoiceNumber: string | null;
   clientName: string | null;
@@ -24,6 +25,7 @@ type CollectionActionCellProps = {
 
 export function CollectionActionCell({
   workspaceId,
+  canApproveFinalNotice,
   invoiceId,
   invoiceNumber,
   clientName,
@@ -67,6 +69,7 @@ export function CollectionActionCell({
   const aiAssist = (
     <AiCollectionAssistDialog
       workspaceId={workspaceId}
+      canApproveFinalNotice={canApproveFinalNotice}
       invoiceId={invoiceId}
       clientPhone={clientPhone}
       clientCountry={clientCountry}

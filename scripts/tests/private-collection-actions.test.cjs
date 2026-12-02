@@ -20,6 +20,16 @@ function load(path, mocks = {}) {
 }
 
 const holdModule = load('lib/collections/holdStatus.ts');
+const messageFormat = load('lib/collections/collectionMessageFormat.ts', {
+  '@/lib/reminders/ruleTrigger': load('lib/reminders/ruleTrigger.ts'),
+});
+const finalNoticeInputs = load('lib/ai/finalNoticeInputs.ts', {
+  '@/lib/collections/collectionMessageFormat': messageFormat,
+});
+const finalNoticeDependencies = {
+  '@/lib/ai/finalNoticeInputs': finalNoticeInputs,
+  '@/lib/ai/validateCollectionMessageOutput': { COLLECTION_MESSAGE_MAX_LENGTH: 1200 },
+};
 
 test('visible collection statuses preserve the invoice row and fail closed by invoice', async () => {
   const ids = ['held', 'clear', 'unavailable'];
@@ -45,6 +55,7 @@ for (const failure of ['held', 'database error', 'invalid response', 'transport 
     } };
     const unexpected = () => assert.fail('A blocked action reached preparation or an external provider');
     const mocks = {
+      ...finalNoticeDependencies,
       '@/lib/auth/server': { requireWorkspace: async () => ({ membership: { role: 'member' } }) },
       '@/lib/supabase/server': { supabaseServer: async () => supabase },
       '@/lib/collections/holdStatus': holdModule,
@@ -82,7 +93,8 @@ test('AI rechecks immediately before generation and only forwards customer-safe 
     let released = 0;
     const reservation = { resource: 'ai', reservationId: 'fixture' };
     const { generateCollectionMessageAction } = load('app/[workspaceId]/actions/generateCollectionMessage.ts', {
-      '@/lib/auth/server': { requireWorkspace: async () => ({}) },
+      ...finalNoticeDependencies,
+      '@/lib/auth/server': { requireWorkspace: async () => ({ membership: { role: 'member' } }) },
       '@/lib/supabase/server': { supabaseServer: async () => ({
         rpc: async (name) => {
           assert.equal(name, 'invoice_collection_is_held');
@@ -110,5 +122,69 @@ test('AI rechecks immediately before generation and only forwards customer-safe 
     assert.equal(queries, 2);
     assert.equal(released, Number(heldAfterLoad));
     assert.equal(generated, Number(!heldAfterLoad));
+  }
+});
+
+test('Final Notice action authorizes approved inputs and adds them only after generation', async () => {
+  const facts = { invoiceNumber: 'INV-1' };
+  const draft = `Due date: Nov 30, 2026\n\n${messageFormat.COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER}`;
+  const approvedFinalNotice = { requestedPaymentDate: '2026-12-02', nextStep: 'manual_follow_up', confirmed: true };
+  for (const [role, approval, expectedCode, holdAfterLoad = false, tone = 'final_notice'] of [
+    ['owner', approvedFinalNotice, null],
+    ['admin', approvedFinalNotice, null],
+    ['member', undefined, null],
+    ['member', approvedFinalNotice, 'forbidden'],
+    ['admin', { ...approvedFinalNotice, requestedPaymentDate: '2026-12-01' }, 'validation'],
+    ['owner', { ...approvedFinalNotice, confirmed: false }, 'validation'],
+    ['owner', { ...approvedFinalNotice, nextStep: 'charge_fee' }, 'validation'],
+    ['owner', approvedFinalNotice, 'validation', false, 'firm'],
+    ['owner', approvedFinalNotice, 'collection_hold', true],
+  ]) {
+    let generations = 0;
+    let holdChecks = 0;
+    let released = 0;
+    const { generateCollectionMessageAction } = load('app/[workspaceId]/actions/generateCollectionMessage.ts', {
+      ...finalNoticeDependencies,
+      '@/lib/auth/server': { requireWorkspace: async (id) => {
+        assert.equal(id, workspaceId);
+        return { membership: { role } };
+      } },
+      '@/lib/supabase/server': { supabaseServer: async () => ({
+        rpc: async (_name, args) => {
+          assert.deepEqual(args, { p_workspace_id: workspaceId, p_invoice_id: invoiceId });
+          return { data: ++holdChecks === 2 && holdAfterLoad };
+        },
+      }) },
+      '@/lib/collections/holdStatus': holdModule,
+      '@/lib/invoices/ensurePublicAccessToken': { ensurePublicInvoiceUrl: async () => null },
+      '@/lib/ai/generateCollectionMessage': { generateCollectionMessage: async (request) => {
+        generations++;
+        assert.deepEqual(request, { facts, tone: 'final_notice', publicInvoiceUrl: null });
+        return { ok: true, message: draft };
+      } },
+      '@/lib/ai/loadAuthoritativeCollectionContext': {
+        loadAuthoritativeCollectionContext: async () => ({ ok: true, facts, evaluationDate: '2026-12-02' }),
+      },
+      '@/lib/ai/types': { COLLECTION_MESSAGE_TONES: ['final_notice', 'firm'] },
+      '@/lib/billing/entitlementGuard': {
+        reserveAiGenerationSlot: async () => ({ resource: 'ai', reservationId: 'fixture' }),
+        releaseTrialUsageReservation: async () => { released++; },
+        finalizeTrialUsageReservation: async () => {},
+      },
+      '@/lib/billing/entitlementErrors': { EntitlementError: class extends Error {} },
+    });
+    const result = await generateCollectionMessageAction({
+      workspaceId, invoiceId, tone, approvedFinalNotice: approval,
+    });
+    assert.equal(generations, Number(expectedCode === null));
+    if (expectedCode) {
+      assert.equal(result.code, expectedCode);
+      assert.equal(released, Number(holdChecks > 0));
+    } else if (approval) {
+      assert.equal(holdChecks, 2);
+      assert.match(result.message, /Due date: Nov 30, 2026[\s\S]*Requested payment date: 2 December 2026\./);
+    } else {
+      assert.equal(result.message, draft);
+    }
   }
 });

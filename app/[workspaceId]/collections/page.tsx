@@ -1,6 +1,7 @@
 import { applyOverdueAgingFilter, getOverdueAgingBand, OVERDUE_AGING_LABELS, LEGACY_PRIORITY_FILTER_NOTICE } from "@/lib/collections/overdueAging";
 import { readCollectionPopulation } from "@/lib/collections/readCollectionPopulation";
 import { requireWorkspace } from "@/lib/auth/server";
+import { canApproveFinalNotice } from "@/lib/ai/finalNoticeInputs";
 import { supabaseServer } from "@/lib/supabase/server";
 import { collectionHoldLabel, getVisibleCollectionHoldStatuses } from "@/lib/collections/holdStatus";
 import {
@@ -263,7 +264,8 @@ export default async function CollectionsPage({
   searchParams,
 }: CollectionsPageProps) {
   const { workspaceId } = await params;
-  await requireWorkspace(workspaceId);
+  const { membership } = await requireWorkspace(workspaceId);
+  const showFinalNoticeApproval = canApproveFinalNotice(membership.role);
 
   const resolvedSearchParams = (await searchParams) || {};
   const riskFilter =
@@ -602,6 +604,7 @@ export default async function CollectionsPage({
                           <td className={clsx(TABLE_TD, TABLE_TD_RIGHT, "py-2.5 text-sm min-w-0")}>
                             {holds[inv.id] === "clear" ? <CollectionsPortfolioActionCell
                               workspaceId={workspaceId}
+                              canApproveFinalNotice={showFinalNoticeApproval}
                               invoiceId={inv.id}
                               invoiceNumber={inv.invoice_number ?? null}
                               clientName={inv.client_name ?? null}

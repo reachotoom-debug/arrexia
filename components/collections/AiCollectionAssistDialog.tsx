@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Sparkles, Loader2, Copy, MessageCircle } from "lucide-react";
 import {
@@ -16,6 +16,7 @@ import { generateCollectionMessageAction } from "@/app/[workspaceId]/actions/gen
 import { resolveInternationalWhatsAppDigits } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
 import { prepareCollectionWhatsApp } from "@/app/[workspaceId]/collections/privateCollectionActions";
 import { collectionHoldMessage, collectionHoldUnavailableMessage } from "@/lib/collections/holdStatus";
+import { createCollectionDraftRequestGuard } from "@/lib/ai/finalNoticeInputs";
 import {
   COLLECTION_MESSAGE_TONES,
   type CollectionMessageTone,
@@ -26,6 +27,7 @@ type AiCollectionAssistDialogProps = {
   invoiceId: string;
   clientPhone: string | null | undefined;
   clientCountry?: string | null;
+  canApproveFinalNotice?: boolean;
   variant?: "link" | "button";
 };
 
@@ -41,6 +43,7 @@ export function AiCollectionAssistDialog({
   invoiceId,
   clientPhone,
   clientCountry,
+  canApproveFinalNotice = false,
   variant = "link",
 }: AiCollectionAssistDialogProps) {
   const { toast } = useToast();
@@ -48,34 +51,59 @@ export function AiCollectionAssistDialog({
   const [tone, setTone] = useState<CollectionMessageTone>("professional");
   const [message, setMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [requestedPaymentDate, setRequestedPaymentDate] = useState("");
+  const [nextStep, setNextStep] = useState<"" | "manual_follow_up">("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [requestGuard] = useState(createCollectionDraftRequestGuard);
+  useEffect(() => requestGuard.invalidate, [requestGuard]);
+
+  const showApprovedInputs = canApproveFinalNotice && tone === "final_notice";
+  const hasApprovedInputs = showApprovedInputs && Boolean(requestedPaymentDate || nextStep);
 
   const [preparingWhatsApp, startWhatsAppPreparation] = useTransition();
   const hasWhatsAppPhone = Boolean(resolveInternationalWhatsAppDigits(clientPhone, clientCountry));
 
-  const resetDialog = useCallback(() => {
+  const invalidateDraft = () => {
+    requestGuard.invalidate();
     setMessage(null);
-    setTone("professional");
     setIsGenerating(false);
-  }, []);
+    setConfirmed(false);
+  };
+
+  const clearApprovedInputs = () => {
+    invalidateDraft();
+    setRequestedPaymentDate("");
+    setNextStep("");
+  };
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
     if (!nextOpen) {
-      resetDialog();
+      clearApprovedInputs();
+      setTone("professional");
     }
   };
 
   const handleGenerate = async () => {
-    if (isGenerating) return;
+    if (isGenerating || (hasApprovedInputs && !confirmed)) return;
 
+    const isCurrent = requestGuard.begin();
     setIsGenerating(true);
     try {
       const result = await generateCollectionMessageAction({
         workspaceId,
         invoiceId,
         tone,
+        ...(hasApprovedInputs && {
+          approvedFinalNotice: {
+            requestedPaymentDate: requestedPaymentDate || undefined,
+            nextStep: nextStep || undefined,
+            confirmed: true as const,
+          },
+        }),
       });
 
+      if (!isCurrent()) return;
       if (!result.ok) {
         toast({
           title: "Arrexia AI",
@@ -86,8 +114,16 @@ export function AiCollectionAssistDialog({
       }
 
       setMessage(result.message);
+    } catch {
+      if (isCurrent()) {
+        toast({
+          title: "Arrexia AI",
+          description: "Couldn't generate a draft. Please try again.",
+          variant: "destructive",
+        });
+      }
     } finally {
-      setIsGenerating(false);
+      if (isCurrent()) setIsGenerating(false);
     }
   };
 
@@ -111,9 +147,11 @@ export function AiCollectionAssistDialog({
 
   const handleUseWhatsApp = () => {
     if (!message || !hasWhatsAppPhone || preparingWhatsApp) return;
+    const isCurrent = requestGuard.capture();
     startWhatsAppPreparation(async () => {
       const { status, url } = await prepareCollectionWhatsApp(workspaceId, invoiceId, clientPhone, clientCountry, message)
         .catch(() => ({ status: "unavailable" as const, url: null }));
+      if (!isCurrent()) return;
       if (status !== "clear") {
         toast({ title: "WhatsApp", description: status === "held" ? collectionHoldMessage : collectionHoldUnavailableMessage, variant: "destructive" });
         return;
@@ -135,7 +173,7 @@ export function AiCollectionAssistDialog({
       </button>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="w-[calc(100vw-2rem)]! max-w-lg">
           <DialogHeader>
             <DialogTitle>AI Collection Assistant</DialogTitle>
             <DialogDescription>Powered by Arrexia AI</DialogDescription>
@@ -149,8 +187,11 @@ export function AiCollectionAssistDialog({
                   <button
                     key={option}
                     type="button"
-                    disabled={isGenerating}
-                    onClick={() => setTone(option)}
+                    onClick={() => {
+                      if (option === tone) return;
+                      clearApprovedInputs();
+                      setTone(option);
+                    }}
                     className={clsx(
                       "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
                       tone === option
@@ -163,6 +204,54 @@ export function AiCollectionAssistDialog({
                 ))}
               </div>
             </div>
+
+            {showApprovedInputs && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-slate-700">Optional Final Notice instructions</legend>
+                <p className="text-xs text-slate-600">These instructions apply only to this draft. Arrexia does not save them as an approval record.</p>
+                <label className="block text-sm">
+                  Requested payment date
+                  <input
+                    type="date"
+                    value={requestedPaymentDate}
+                    onChange={(event) => {
+                      invalidateDraft();
+                      setRequestedPaymentDate(event.currentTarget.value);
+                    }}
+                    className="block rounded-md border border-slate-300 p-1"
+                  />
+                  <span className="block text-xs text-slate-600">The contractual due date stays the same.</span>
+                </label>
+                <label className="block text-sm">
+                  Approved next step
+                  <select
+                    value={nextStep}
+                    onChange={(event) => {
+                      invalidateDraft();
+                      setNextStep(event.currentTarget.value === "manual_follow_up" ? "manual_follow_up" : "");
+                    }}
+                    className="block rounded-md border border-slate-300 p-1"
+                  >
+                    <option value="">None</option>
+                    <option value="manual_follow_up">Manual follow-up</option>
+                  </select>
+                </label>
+                {hasApprovedInputs && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        invalidateDraft();
+                        setConfirmed(checked);
+                      }}
+                    />
+                    I approve the selected instructions for this draft.
+                  </label>
+                )}
+              </fieldset>
+            )}
 
             {message ? (
               <textarea
@@ -179,7 +268,7 @@ export function AiCollectionAssistDialog({
 
             <div className="flex flex-wrap gap-2">
               {!message ? (
-                <Button type="button" onClick={handleGenerate} disabled={isGenerating}>
+                <Button type="button" onClick={handleGenerate} disabled={isGenerating || (hasApprovedInputs && !confirmed)}>
                   {isGenerating ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -191,7 +280,7 @@ export function AiCollectionAssistDialog({
                 </Button>
               ) : (
                 <>
-                  <Button type="button" variant="outline" onClick={handleGenerate} disabled={isGenerating}>
+                  <Button type="button" variant="outline" onClick={handleGenerate} disabled={isGenerating || (hasApprovedInputs && !confirmed)}>
                     {isGenerating ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

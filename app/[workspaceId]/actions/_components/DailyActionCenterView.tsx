@@ -47,6 +47,7 @@ import type {
 
 type DailyActionCenterViewProps = {
   workspaceId: string;
+  canApproveFinalNotice?: boolean;
   data: DailyActionCenterData;
   holds: Record<string, CollectionHoldStatus>;
   greeting: string;
@@ -147,6 +148,7 @@ function formatCashRequiringAttention(
 
 export function DailyActionCenterView({
   workspaceId,
+  canApproveFinalNotice,
   data,
   holds,
   greeting,
@@ -402,6 +404,7 @@ export function DailyActionCenterView({
                       ) : item.execution ? (
                         <CollectionActionCell
                           workspaceId={workspaceId}
+                          canApproveFinalNotice={canApproveFinalNotice}
                           invoiceId={item.id}
                           invoiceNumber={item.invoiceNumber}
                           clientName={item.clientName}

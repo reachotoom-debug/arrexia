@@ -5,6 +5,13 @@ import { requireWorkspace } from "@/lib/auth/server";
 import { generateCollectionMessage } from "@/lib/ai/generateCollectionMessage";
 import { loadAuthoritativeCollectionContext } from "@/lib/ai/loadAuthoritativeCollectionContext";
 import { COLLECTION_MESSAGE_TONES } from "@/lib/ai/types";
+import {
+  addApprovedFinalNoticeLines,
+  approvedFinalNoticeSchema,
+  checkFinalNoticeInputAccess,
+  isRequestedPaymentDateCurrent,
+} from "@/lib/ai/finalNoticeInputs";
+import { COLLECTION_MESSAGE_MAX_LENGTH } from "@/lib/ai/validateCollectionMessageOutput";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
   reserveAiGenerationSlot,
@@ -20,6 +27,7 @@ const GenerateCollectionMessageInputSchema = z.object({
   workspaceId: z.string().uuid(),
   invoiceId: z.string().uuid(),
   tone: z.enum(COLLECTION_MESSAGE_TONES),
+  approvedFinalNotice: approvedFinalNoticeSchema.optional(),
 });
 
 export type GenerateCollectionMessageActionInput = z.infer<
@@ -38,9 +46,19 @@ export async function generateCollectionMessageAction(
     };
   }
 
-  const { workspaceId, invoiceId, tone } = parsed.data;
+  const { workspaceId, invoiceId, tone, approvedFinalNotice } = parsed.data;
 
-  await requireWorkspace(workspaceId);
+  const { membership } = await requireWorkspace(workspaceId);
+  const accessError = checkFinalNoticeInputAccess(tone, approvedFinalNotice, membership.role);
+  if (accessError) {
+    return {
+      ok: false as const,
+      code: accessError,
+      userMessage: accessError === "forbidden"
+        ? "Only workspace owners and admins can approve Final Notice inputs."
+        : "Approved inputs are available only for Final Notice drafts.",
+    };
+  }
 
   const supabase = await supabaseServer();
   const holdStatus = await getCollectionHoldStatus(supabase, workspaceId, invoiceId);
@@ -96,6 +114,18 @@ export async function generateCollectionMessageAction(
     };
   }
 
+  const requestedPaymentDate = approvedFinalNotice?.requestedPaymentDate;
+  if (requestedPaymentDate && !isRequestedPaymentDateCurrent(requestedPaymentDate, contextResult.evaluationDate)) {
+    if (aiReservation) {
+      await releaseTrialUsageReservation(workspaceId, aiReservation.resource, aiReservation.reservationId, 1);
+    }
+    return {
+      ok: false as const,
+      code: "validation" as const,
+      userMessage: "Choose a requested payment date on or after today in the workspace calendar.",
+    };
+  }
+
   const publicInvoiceUrl = await ensurePublicInvoiceUrl({ workspaceId, invoiceId });
   const currentHold = await getCollectionHoldStatus(supabase, workspaceId, invoiceId);
   if (currentHold !== "clear") {
@@ -109,11 +139,18 @@ export async function generateCollectionMessageAction(
     };
   }
 
-  const result = await generateCollectionMessage({
+  const generated = await generateCollectionMessage({
     facts: contextResult.facts,
     tone,
     publicInvoiceUrl,
   });
+  let result = generated;
+  if (generated.ok && approvedFinalNotice) {
+    const message = addApprovedFinalNoticeLines(generated.message, approvedFinalNotice);
+    result = message.length <= COLLECTION_MESSAGE_MAX_LENGTH
+      ? { ok: true, message }
+      : { ok: false, code: "unsafe_output", userMessage: "The draft is too long with the approved inputs. Please regenerate." };
+  }
 
   if (!result.ok && aiReservation) {
     await releaseTrialUsageReservation(

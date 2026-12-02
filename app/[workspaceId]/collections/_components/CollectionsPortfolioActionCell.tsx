@@ -7,6 +7,7 @@ import { SendReminderButton } from "../../reminders/_components/send-reminder-bu
 
 type CollectionsPortfolioActionCellProps = {
   workspaceId: string;
+  canApproveFinalNotice?: boolean;
   invoiceId: string;
   invoiceNumber: string | null;
   clientName: string | null;
@@ -23,6 +24,7 @@ type CollectionsPortfolioActionCellProps = {
 
 export function CollectionsPortfolioActionCell({
   workspaceId,
+  canApproveFinalNotice,
   invoiceId,
   invoiceNumber,
   clientName,
@@ -85,6 +87,7 @@ export function CollectionsPortfolioActionCell({
         </span>
         <AiCollectionAssistDialog
           workspaceId={workspaceId}
+          canApproveFinalNotice={canApproveFinalNotice}
           invoiceId={invoiceId}
           clientPhone={clientPhone}
           clientCountry={clientCountry}

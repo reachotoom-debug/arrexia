@@ -24,6 +24,17 @@ Powered by Arrexia
 https://arrexia.app`;
 
 describe("validateCollectionMessageOutput", () => {
+  it("rejects model-supplied lines reserved for approved Final Notice inputs", () => {
+    for (const line of [
+      "Requested payment date: 31 December 2026.",
+      "If the balance remains outstanding, we may contact you again about this invoice.",
+    ]) {
+      assert.deepEqual(validateCollectionMessageOutput({
+        message: validMessage.replace("Thank you,", `${line}\n\nThank you,`),
+        invoiceNumber, outstandingFormatted, dueDateFormatted, statusLine,
+      }), { ok: false, reason: "unapproved_final_notice_line" });
+    }
+  });
   it("accepts the standalone disclaimer with valid prose in all four tones", () => {
     const openings = [
       "A friendly reminder about invoice INV-100.",

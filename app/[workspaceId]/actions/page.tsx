@@ -6,6 +6,7 @@ import { DAILY_ACTION_CENTER_PAGE_SIZE } from "@/lib/actions/types";
 import { DailyActionCenterView } from "./_components/DailyActionCenterView";
 import { supabaseServer } from "@/lib/supabase/server";
 import { getVisibleCollectionHoldStatuses } from "@/lib/collections/holdStatus";
+import { canApproveFinalNotice } from "@/lib/ai/finalNoticeInputs";
 
 type ActionsPageProps = {
   params: Promise<{ workspaceId: string }>;
@@ -14,7 +15,7 @@ type ActionsPageProps = {
 
 export default async function ActionsPage({ params, searchParams }: ActionsPageProps) {
   const { workspaceId } = await params;
-  await requireWorkspace(workspaceId);
+  const { membership } = await requireWorkspace(workspaceId);
 
   const resolvedSearchParams = (await searchParams) || {};
   const pageParam = (Array.isArray(resolvedSearchParams.page)
@@ -46,6 +47,7 @@ export default async function ActionsPage({ params, searchParams }: ActionsPageP
     <div className="w-full min-w-0">
       <DailyActionCenterView
         workspaceId={workspaceId}
+        canApproveFinalNotice={canApproveFinalNotice(membership.role)}
         data={{ ...data, collectionActions: pagedActions }}
         holds={holds}
         greeting={greeting}
