@@ -16,7 +16,7 @@ Due date: Jul 1, 2026
 Status: 12 days overdue
 
 Please let us know once payment has been arranged.
-If payment has already been made, kindly disregard this reminder.
+If you have already paid, please contact us so we can reconcile your payment.
 
 Thank you,
 FlowCollect LLC
@@ -24,6 +24,35 @@ Powered by Arrexia
 https://arrexia.app`;
 
 describe("validateCollectionMessageOutput", () => {
+  it("accepts the standalone disclaimer with valid prose in all four tones", () => {
+    const openings = [
+      "A friendly reminder about invoice INV-100.",
+      "Please review the outstanding balance on invoice INV-100.",
+      "Please arrange payment promptly for invoice INV-100.",
+      "This is a final notice from FlowCollect LLC regarding invoice INV-100.",
+    ];
+    for (const opening of openings) {
+      const message = validMessage
+        .replace("This is a payment reminder from FlowCollect LLC regarding invoice INV-100.", opening)
+        .replace(statusLine, "Status: Due today");
+      assert.deepEqual(validateCollectionMessageOutput({
+        message, invoiceNumber, outstandingFormatted, dueDateFormatted, statusLine: "Status: Due today",
+      }), { ok: true, message });
+    }
+  });
+
+  it("rejects duplicated, merged or dismissive already-paid disclaimers", () => {
+    const disclaimer = "If you have already paid, please contact us so we can reconcile your payment.";
+    const facts = { invoiceNumber, outstandingFormatted, dueDateFormatted, statusLine };
+    assert.equal(validateCollectionMessageOutput({ ...facts, message: validMessage }).ok, true);
+    for (const message of [
+      validMessage.replace(disclaimer, `${disclaimer}\n${disclaimer}`),
+      validMessage.replace(`\n${disclaimer}`, ` ${disclaimer}`),
+      validMessage.replace(disclaimer, `${disclaimer}\nIf payment has already been made, kindly disregard this reminder.`),
+    ]) {
+      assert.equal(validateCollectionMessageOutput({ ...facts, message }).ok, false);
+    }
+  });
   it("requires exactly the authorized latest recorded payment line when available", () => {
     const facts = { invoiceNumber, outstandingFormatted, dueDateFormatted, statusLine };
     const date = "Jul 3, 2026";

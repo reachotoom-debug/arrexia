@@ -1,7 +1,6 @@
 import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 import {
   buildCollectionMessageFooterLines,
-  COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER,
   COLLECTION_MESSAGE_CTA,
   formatCollectionMessageStatusLine,
 } from "@/lib/collections/collectionMessageFormat";
@@ -44,7 +43,7 @@ export function buildCollectionWhatsAppMessage(input: CollectionWhatsAppMessageI
     statusLine,
     "",
     COLLECTION_MESSAGE_CTA,
-    COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER,
+    "If payment has already been made, kindly disregard this reminder.",
     "",
   ];
 

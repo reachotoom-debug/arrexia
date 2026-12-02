@@ -4,6 +4,7 @@
  */
 
 import { extractFirstName } from "@/lib/actions/morningGreeting";
+import { COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER } from "@/lib/collections/collectionMessageFormat";
 import { getConfiguredAppUrl } from "@/lib/config/appUrl";
 import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 import { normalizeCalendarDateString } from "@/lib/reminders/calendarOverdue";
@@ -476,7 +477,7 @@ function buildDefaultReminderMainMessage(options: ReminderEmailOptions): string 
     message = `Payment for ${invoice} is due on ${formatDisplayDatePlain(dueDate)}.`;
   }
 
-  return `${message}\n\nIf you already made the payment, please ignore this message.`;
+  return `${message}\n\n${COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER}`;
 }
 
 export function renderReminderEmail(

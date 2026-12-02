@@ -71,7 +71,9 @@ export function buildCollectionMessageUserPrompt(
     "",
     "Write one collection message that:",
     "- Opens with a greeting to the client name.",
-    `- States this is a payment reminder from ${facts.businessName} regarding invoice ${facts.invoiceNumber}.`,
+    tone === "final_notice"
+      ? `- Open the body with a final notice from ${facts.businessName} regarding invoice ${facts.invoiceNumber}. Avoid a generic payment-reminder opening.`
+      : `- States this is a payment reminder from ${facts.businessName} regarding invoice ${facts.invoiceNumber}.`,
     `- Includes outstanding exactly as its own line: Outstanding: ${facts.outstandingFormatted}`,
     `- Includes due date exactly as its own line: Due date: ${facts.dueDateFormatted}`,
     facts.latestPaymentDateFormatted
@@ -82,7 +84,8 @@ export function buildCollectionMessageUserPrompt(
       ? "- Acknowledges partial payment only if helpful, without changing the outstanding amount."
       : "",
     `- Includes exactly: ${COLLECTION_MESSAGE_CTA}`,
-    `- Includes exactly: ${COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER}`,
+    `- Includes this disclaimer exactly once on its own line after the call to action: ${COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER}`,
+    "- Do not ask the recipient to ignore or disregard the notice.",
     `- Closes with "Thank you," and ${facts.businessName}.`,
     `- Ends with "${ARREXIA_BRAND_FOOTER_LINE}" on its own line exactly once.`,
     `- Ends with "${ARREXIA_WEBSITE_URL}" on its own line exactly once immediately after the footer.`

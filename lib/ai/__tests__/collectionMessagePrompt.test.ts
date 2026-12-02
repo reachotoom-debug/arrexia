@@ -32,6 +32,10 @@ describe("collectionMessage prompts", () => {
   it("Final Notice limits urgency to wording and authoritative facts", () => {
     const prompt = buildCollectionMessageUserPrompt(baseFacts, "final_notice");
     assert.match(prompt, /final reminder wording/i);
+    assert.match(prompt, /Open the body with a final notice/);
+    assert.doesNotMatch(prompt, /States this is a payment reminder/);
+    assert.match(prompt, /exactly once on its own line after the call to action: If you have already paid, please contact us so we can reconcile your payment\./);
+    assert.doesNotMatch(prompt, /kindly disregard/i);
     assert.doesNotMatch(prompt, /strong escalation/i);
     assert.match(COLLECTION_MESSAGE_SYSTEM_PROMPT, /never imply that a final notice starts an escalation workflow/i);
     assert.match(COLLECTION_MESSAGE_SYSTEM_PROMPT, /service suspension/i);

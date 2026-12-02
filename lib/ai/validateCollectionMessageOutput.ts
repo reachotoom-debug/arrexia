@@ -182,8 +182,14 @@ export function validateCollectionMessageOutput(
     return { ok: false, reason: "missing_cta" };
   }
 
-  if (!trimmed.includes(COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER)) {
+  if (!factLines.includes(COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER)) {
     return { ok: false, reason: "missing_disclaimer" };
+  }
+  if (
+    countExactMatches(trimmed, COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER) !== 1 ||
+    /\b(?:ignore|disregard) this (?:email|message|notice|reminder)\b/i.test(trimmed)
+  ) {
+    return { ok: false, reason: "invalid_disclaimer" };
   }
 
   return { ok: true, message: trimmed };

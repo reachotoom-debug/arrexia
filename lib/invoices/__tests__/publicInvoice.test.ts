@@ -831,7 +831,7 @@ describe("WhatsApp and AI URL validation", () => {
     "Status: 5 days overdue",
     "",
     "Please let us know once payment has been arranged.",
-    "If payment has already been made, kindly disregard this reminder.",
+    "If you have already paid, please contact us so we can reconcile your payment.",
     "",
     "Thank you,",
     "Acme",

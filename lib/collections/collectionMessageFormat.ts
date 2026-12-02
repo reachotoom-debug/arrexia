@@ -7,7 +7,7 @@ export const COLLECTION_MESSAGE_CTA =
   "Please let us know once payment has been arranged.";
 
 export const COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER =
-  "If payment has already been made, kindly disregard this reminder.";
+  "If you have already paid, please contact us so we can reconcile your payment.";
 
 export function formatCollectionMessageStatusLine(params: {
   daysOverdue: number;

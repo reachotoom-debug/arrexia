@@ -514,6 +514,29 @@ describe("send path overdue contract", () => {
 });
 
 describe("reminder email overdue accuracy scenarios", () => {
+  const alreadyPaid = "If you have already paid, please contact us so we can reconcile your payment.";
+  const reminder = { businessName: "Acme", clientName: "Client", invoiceNumber: "INV-20", daysOverdue: 1, dueDate: "2026-08-09" };
+
+  it("renders the default reconciliation disclaimer separately in text and HTML", () => {
+    const { html, text } = renderReminderEmail(reminder);
+    assert.ok(text.includes(`is 1 day overdue.\n\n${alreadyPaid}`));
+    assert.ok(html.includes(`is 1 day overdue.<br /><br />${alreadyPaid}`));
+    for (const body of [html, text]) {
+      assert.equal(body.split(alreadyPaid).length - 1, 1);
+      assert.doesNotMatch(body, /ignore this message/i);
+    }
+  });
+
+  it("preserves a saved Final Notice body without adding a second disclaimer", () => {
+    const ownerBody = `This is your final notice. Please arrange payment.\n\n${alreadyPaid}`;
+    const { html, text } = renderReminderEmail({ ...reminder, mainMessage: ownerBody });
+    assert.ok(text.includes(ownerBody));
+    for (const body of [html, text]) {
+      assert.equal(body.split(alreadyPaid).length - 1, 1);
+      assert.doesNotMatch(body, /is 1 day overdue\.|ignore this message/i);
+    }
+  });
+
   it("neutral fallback distinguishes due today, future, overdue and unknown dates", () => {
     const options = {
       businessName: "Acme", clientName: "Client", invoiceNumber: "INV-20",
