@@ -4,8 +4,10 @@ begin;
 
 do $migration$
 declare
-  definition text := pg_get_functiondef(
-    'public.internal_import_invoices_grouped(uuid,jsonb,boolean)'::regprocedure
+  -- Use the same CRLF normalization as the guarded function fingerprint.
+  definition text := replace(
+    pg_get_functiondef('public.internal_import_invoices_grouped(uuid,jsonb,boolean)'::regprocedure),
+    chr(13)||chr(10), chr(10)
   );
   original_insert constant text := $original$
         INSERT INTO public.invoices (
