@@ -1,0 +1,30 @@
+# Osaretin feedback checklist
+
+Baseline is released and reconciled `8fc0261`. Items were checked against Osaretin's original `Arrexia_Test_Feedback.docx` dated 25 October 2026.
+
+| Items | Classification and next step |
+| --- | --- |
+| #8 payment timing | The dashboard now separates contractual terms from recorded issue-to-full-payment days. Per-client days late beside terms remains open. |
+| #9 expected payment dates | Estimates, commitments, client lateness history and weekly cash projection remain enhancements pending definition. Upcoming due dates are contractual. |
+| #10 collection rate | The lifetime rate remains paid ÷ issued value. A due-only comparison or additional cohort rate remains a product decision. Existing issue-cohort copy clarifies paid-to-date. |
+| #11 DSO | Terms-based DSO removed. Finance DSO and speed metrics by month and client on Performance remain open. |
+| #12 aging summary | Added the requested AR Focus table for 1–30, 31–60 and 61+ days, with counts and overdue outstanding in the selected currency. |
+| #13 overdue clients | Amounts already display. Added shares of the full selected-currency overdue total. |
+| #14 status chart | Confirmed the chart uses full invoice values. Labeled the chart and series accordingly, and included overdue part-paid invoices in the overdue group. |
+| #15 payments line | Straight line and all month labels on the Performance chart. The chart scrolls within its own container when needed. |
+| #17 AI history | Latest qualifying payment for the current invoice is live. Broader customer history, verified settlement timing and dispute-aware drafting remain open. Private notes stay excluded. |
+| #19 tone | Four tones and neutral reminder fallbacks are live. Final Notice deadlines, approved next steps and its shared already-paid disclaimer remain open. |
+| #22 payment records | Clarified the record-share KPI and separated payment dates from record creation timestamps. |
+| #23 phone | Restore the matching country dial prefix on legacy international numbers in client cards and invoice detail. Stored destinations are preserved. |
+| #24 balances | Keep total outstanding neutral and identify overdue clients with text. Selection checkboxes remain available. |
+| #25 imported terms | Prospective migration passed rollback-only PostgreSQL 17 fixture checks. Release application remains pending. Historical rows and conflicting dates are preserved. |
+| #26 timeline | Show when Arrexia recorded the invoice. A successful delivery log supplies send evidence. Historical issue dates stay in Invoice Details. |
+| #27 dates | Show the month as a word beside native invoice date controls. |
+| #28 IBAN | Validate structure and check digits when saving workspace payment settings. This does not verify an account exists. |
+| #30 Nigeria | Add Nigeria, Lagos and NGN in workspace settings. Preserve saved currency choices and reject missing or invalid submissions. Additional countries and currencies remain outside this batch. |
+
+## Product decisions
+
+- **Expected payment date.** Choose a manually recorded commitment, an estimated date, or both. Recommend distinct fields. For an estimate, start with the customer's median signed days relative to the contractual due date across at least five comparable settled invoices in the same workspace and currency over the preceding 12 months. Show sample size and label the date as estimated. Show no estimate when history is insufficient or the result has passed. Never infer a commitment.
+- **Collection performance.** Choose whether to add a due-only rate beside the lifetime rate. Recommend both labels, using paid-to-date ÷ issued value from invoices due through the workspace business date for the due-only rate. Chronological performance would require a separate fixed-horizon cohort definition. Keep calendar-period receipts separate.
+- **Finance DSO.** Recommend average opening and closing receivables divided by net credit sales over 90 days, multiplied by 90, per currency. Confirm the definition and availability of trustworthy historical balances and net credit sales before publishing the metric.
