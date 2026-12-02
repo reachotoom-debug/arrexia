@@ -25,8 +25,8 @@ export function DashboardKpiRow({
     totals.totalInvoiced > 0
       ? (totals.totalCollected / totals.totalInvoiced) * 100
       : null;
-  const avgPaymentTermsDays =
-    totals.avgPaymentTermsDays ?? (totals.dso > 0 ? totals.dso : null);
+  const avgPaymentTermsDays = totals.avgPaymentTermsDays ?? null;
+  const avgDaysToPay = totals.avgDaysToPay ?? null;
 
   const fmt = (amount: number) =>
     formatCurrency(amount, { currency: currencyCode, fallbackCurrency: "USD" });
@@ -62,6 +62,12 @@ export function DashboardKpiRow({
           avgPaymentTermsDays !== null ? `${avgPaymentTermsDays} days` : "—"
         }
         subtext="Issue to due · paid invoices · 3 months"
+        icon={Calendar}
+      />
+      <KPI
+        title="Avg Days to Pay"
+        value={avgDaysToPay !== null ? `${avgDaysToPay} days` : "—"}
+        subtext="Issue to recorded full payment · settled in last 90 days"
         icon={Calendar}
       />
       {showPaymentsLast30Days && (() => {

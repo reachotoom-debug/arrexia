@@ -93,8 +93,8 @@ export function OwnerOverviewTab({
         />
         <KPI
           label="Average days to pay"
-          value={summary.dso !== null ? `${summary.dso}` : "—"}
-          subtext="DSO"
+          value={summary.avgDaysToPay !== null ? `${summary.avgDaysToPay}` : "—"}
+          subtext="Issue to recorded full payment · last 90 days"
           icon={Calendar}
           iconBgColor="bg-slate-100"
         />

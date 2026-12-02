@@ -90,62 +90,64 @@ export function RevenueOverviewChart({
           />
         )
       ) : (
-        <div className="h-[260px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart
-              data={data}
-              margin={{ top: 10, right: 12, left: 8, bottom: 8 }}
-            >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="#e5e7eb"
-                opacity={0.5}
-              />
-              <XAxis
-                dataKey="month"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 12, fill: "#64748b" }}
-                tickMargin={8}
-                minTickGap={8}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 12, fill: "#64748b" }}
-                tickFormatter={(value) => formatCurrencyAxis(value, currency)}
-                tickMargin={8}
-                width={70}
-              />
-              <Tooltip content={<ChartTooltip currency={currency} />} />
-              <Legend
-                wrapperStyle={{
-                  paddingTop: "8px",
-                  fontSize: "12px",
-                }}
-                iconType="circle"
-              />
-              {hasInvoiced && (
-                <Bar
-                  dataKey="invoiced"
-                  fill={CHART_COLORS.invoiced}
-                  radius={[4, 4, 0, 0]}
-                  name="Invoices Issued"
+        <div className="overflow-x-auto">
+          <div className="h-[260px]" style={{ minWidth: 100 + data.length * 30 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={data}
+                margin={{ top: 10, right: 12, left: 8, bottom: 8 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#e5e7eb"
+                  opacity={0.5}
                 />
-              )}
-              {hasCollected && (
-                <Line
-                  type="monotone"
-                  dataKey="collected"
-                  stroke={CHART_COLORS.collected}
-                  strokeWidth={2}
-                  dot={{ fill: CHART_COLORS.collected, r: 4 }}
-                  activeDot={{ r: 6 }}
-                  name="Payments Received"
+                <XAxis
+                  dataKey="month"
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 12, fill: "#64748b" }}
+                  tickMargin={8}
+                  interval={0}
                 />
-              )}
-            </ComposedChart>
-          </ResponsiveContainer>
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 12, fill: "#64748b" }}
+                  tickFormatter={(value) => formatCurrencyAxis(value, currency)}
+                  tickMargin={8}
+                  width={70}
+                />
+                <Tooltip content={<ChartTooltip currency={currency} />} />
+                <Legend
+                  wrapperStyle={{
+                    paddingTop: "8px",
+                    fontSize: "12px",
+                  }}
+                  iconType="circle"
+                />
+                {hasInvoiced && (
+                  <Bar
+                    dataKey="invoiced"
+                    fill={CHART_COLORS.invoiced}
+                    radius={[4, 4, 0, 0]}
+                    name="Invoices Issued"
+                  />
+                )}
+                {hasCollected && (
+                  <Line
+                    type="linear"
+                    dataKey="collected"
+                    stroke={CHART_COLORS.collected}
+                    strokeWidth={2}
+                    dot={{ fill: CHART_COLORS.collected, r: 4 }}
+                    activeDot={{ r: 6 }}
+                    name="Payments Received"
+                  />
+                )}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       )}
     </div>

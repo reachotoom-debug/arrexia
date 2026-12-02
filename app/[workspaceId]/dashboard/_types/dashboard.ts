@@ -8,7 +8,7 @@ export interface DashboardSummary {
   totalOutstandingNow: number;
   overdueAmountNow: number;
   highRiskExposureNow: number;
-  dsoRolling3m: number | null;
+  avgDaysToPay: number | null;
 }
 
 export interface DashboardSeries {
@@ -65,6 +65,7 @@ export interface ArFocusData {
   overdueAmount: number;
   highRiskExposure: number;
   overdueInvoicesCount: number;
+  overdueAging: Array<{ label: string; count: number; amount: number }>;
   topOverdueClients: { clientName: string; overdueAmount: number }[];
   topOverdueClientsHasMore: boolean;
   overdueInvoices: CollectionsWorkItem[];
@@ -76,7 +77,7 @@ export interface OwnerOverviewData {
     totalInvoiced: number;
     totalCollected: number;
     collectionRate: number | null;
-    dso: number | null;
+    avgDaysToPay: number | null;
   };
   funnel: {
     status: "paid" | "overdue" | "sent" | "draft";

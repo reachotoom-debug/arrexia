@@ -134,6 +134,28 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
         </div>
       </div>
 
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-sm font-semibold text-slate-900">Overdue aging</h2>
+        <table className="mt-2 w-full text-sm tabular-nums">
+          <thead className="text-slate-600">
+            <tr>
+              <th scope="col" className="py-2 text-left">Days overdue</th>
+              <th scope="col" className="py-2 text-right">Invoices</th>
+              <th scope="col" className="py-2 text-right">Outstanding ({workspaceCurrency})</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-slate-900">
+            {data.arFocus.overdueAging.map((band) => (
+              <tr key={band.label}>
+                <th scope="row" className="py-2 text-left font-normal">{band.label}</th>
+                <td className="py-2 text-right">{band.count}</td>
+                <td className="py-2 text-right">{fmtAggregate(band.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
       {/* Tables — min-w-0 so grid children can shrink and tables scroll inside DataTableShell */}
       <div className="grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2">
         <div className="min-w-0">
@@ -142,6 +164,7 @@ export function ArFocusView({ data, workspaceId }: ArFocusViewProps) {
             hasMore={data.arFocus.topOverdueClientsHasMore}
             workspaceId={workspaceId}
             currency={workspaceCurrency}
+            totalOverdue={data.arFocus.overdueAmount}
           />
         </div>
         <div className="min-w-0">

@@ -43,9 +43,9 @@ export function SummaryCards({ data }: SummaryCardsProps) {
         iconBgColor="bg-red-100"
       />
       <KPI
-        label="DSO"
-        value={data.dsoRolling3m !== null ? `${data.dsoRolling3m} days` : "—"}
-        subtext="Rolling 3 months"
+        label="Average days to pay"
+        value={data.avgDaysToPay !== null ? `${data.avgDaysToPay} days` : "—"}
+        subtext="Issue to recorded full payment · last 90 days"
         icon={Calendar}
         iconBgColor="bg-slate-100"
       />

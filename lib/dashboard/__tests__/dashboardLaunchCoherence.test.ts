@@ -76,12 +76,22 @@ describe("Dashboard launch coherence", () => {
   it("7 — Overview does not show DSO: 0 days as empty-data fallback", () => {
     const insightSrc = readFileSync(INSIGHT, "utf8");
     assert.doesNotMatch(insightSrc, /DSO:/);
-    assert.doesNotMatch(insightSrc, /0 days/);
+    assert.doesNotMatch(insightSrc, /\b0 days/);
 
     const kpiSrc = readFileSync(KPI_ROW, "utf8");
     assert.doesNotMatch(kpiSrc, /title="DSO"/);
     assert.match(kpiSrc, /avgPaymentTermsDays !== null/);
+    assert.match(kpiSrc, /avgDaysToPay !== null/);
     assert.match(kpiSrc, /: "—"/);
+  });
+
+  it("Performance identifies full invoice values and shows straight monthly payment segments", () => {
+    const statusChart = readFileSync("components/dashboard/StatusFunnelChart.tsx", "utf8");
+    const revenueChart = readFileSync("components/dashboard/RevenueOverviewChart.tsx", "utf8");
+    assert.match(statusChart, /Invoices by status/);
+    assert.match(statusChart, /name="Full invoice value"/);
+    assert.match(revenueChart, /dataKey="month"[\s\S]*?interval=\{0\}/);
+    assert.match(revenueChart, /type="linear"\s+dataKey="collected"/);
   });
 
   it("8 — Overview KPI does not label payment terms as DSO", () => {

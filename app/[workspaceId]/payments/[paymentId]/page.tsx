@@ -214,11 +214,11 @@ export default async function PaymentViewPage({ params }: PageProps) {
           </div>
 
           <div>
-            <div className="text-xs font-medium text-slate-500 mb-1">Date</div>
+            <div className="text-xs font-medium text-slate-500 mb-1">Payment date</div>
             <div className="text-sm text-slate-700">
               {formatPaymentBusinessDate({
                 paymentDate: payment.payment_date,
-                createdAt: payment.created_at,
+                createdAt: null,
                 workspaceTimeZone,
               })}
             </div>
@@ -273,7 +273,7 @@ export default async function PaymentViewPage({ params }: PageProps) {
         <h2 className="text-sm font-semibold text-slate-900 mb-3">Payment history</h2>
         <ul className="space-y-2 text-sm text-slate-600">
           <li>
-            <span className="font-medium text-slate-700">Created at:</span>{" "}
+            <span className="font-medium text-slate-700">Recorded at:</span>{" "}
             {formatTimestamp(payment.created_at, workspaceTimeZone)}
           </li>
           <li>

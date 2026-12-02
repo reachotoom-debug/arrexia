@@ -41,9 +41,9 @@ export function GlobalSummaryRow({ summary }: GlobalSummaryRowProps) {
         iconBgColor="bg-red-100"
       />
       <KPI
-        label="DSO"
-        value={summary.dso !== null ? `${summary.dso} days` : "—"}
-        subtext="Average Days to Pay"
+        label="Average days to pay"
+        value={summary.avgDaysToPay !== null ? `${summary.avgDaysToPay} days` : "—"}
+        subtext="Issue to recorded full payment · last 90 days"
         icon={Calendar}
         iconBgColor="bg-slate-100"
       />

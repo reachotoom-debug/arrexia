@@ -12,6 +12,7 @@ interface TopOverdueClientsTableProps {
   hasMore?: boolean;
   workspaceId: string;
   currency?: string;
+  totalOverdue: number;
 }
 
 export function TopOverdueClientsTable({
@@ -19,7 +20,9 @@ export function TopOverdueClientsTable({
   hasMore,
   workspaceId,
   currency = "USD",
+  totalOverdue,
 }: TopOverdueClientsTableProps) {
+  const share = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-200">
@@ -40,6 +43,7 @@ export function TopOverdueClientsTable({
                   <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
                     <th className={`${TABLE_CELL_TEXT_COL} px-3 py-3 text-left`}>CLIENT</th>
                     <th className="px-3 py-3 text-right whitespace-nowrap">OVERDUE AMOUNT</th>
+                    <th className="px-3 py-3 text-right whitespace-nowrap">SHARE OF TOTAL</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -50,6 +54,9 @@ export function TopOverdueClientsTable({
                       </td>
                       <td className="px-3 py-3 text-right font-semibold text-red-600 whitespace-nowrap tabular-nums">
                         {formatCurrency(client.overdueAmount, { currency })}
+                      </td>
+                      <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
+                        {totalOverdue > 0 ? share.format(client.overdueAmount / totalOverdue) : "—"}
                       </td>
                     </tr>
                   ))}

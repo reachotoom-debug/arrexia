@@ -57,9 +57,9 @@ export function StatusFunnelChart({
     return (
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
         <div className="mb-4">
-          <h3 className="text-sm font-medium text-slate-900">Status Funnel</h3>
+          <h3 className="text-sm font-medium text-slate-900">Invoices by status</h3>
           <p className="text-xs text-muted-foreground mt-1">
-            Distribution of invoice statuses
+            Counts and full invoice values by status
           </p>
         </div>
         <div className="min-h-[260px]" />
@@ -70,15 +70,15 @@ export function StatusFunnelChart({
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
       <div className="mb-4">
-        <h3 className="text-sm font-medium text-slate-900">Status Funnel</h3>
+        <h3 className="text-sm font-medium text-slate-900">Invoices by status</h3>
         <p className="text-xs text-muted-foreground mt-1">
-          Counts and amounts by invoice status
+          Counts and full invoice values by status
         </p>
       </div>
 
       {!hasData ? (
         <ChartEmptyState
-          title="Invoice funnel is empty"
+          title="No invoices by status yet"
           description="Create invoices to see how much value sits in Draft, Sent, Paid, and Overdue states."
           href={workspaceId ? `/${workspaceId}/invoices/new` : undefined}
           actionLabel={workspaceId ? "Create invoice" : undefined}
@@ -147,7 +147,7 @@ export function StatusFunnelChart({
                   dataKey="amount"
                   fill={CHART_COLORS.amount}
                   radius={[4, 4, 0, 0]}
-                  name="Amount"
+                  name="Full invoice value"
                 />
               )}
             </BarChart>

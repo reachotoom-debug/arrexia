@@ -631,9 +631,9 @@ export default async function PaymentsPage({ params, searchParams }: PaymentsPag
         iconContainerClassName="bg-violet-50"
       />
       <KpiCard
-        label="Effective Payment Records (%)"
+        label="Payments Counted Toward Balances"
         value={paymentKpiSummary?.successRateLabel ?? "Unavailable"}
-        supportingText="Completed, paid or legacy status / active records"
+        supportingText="Share of active records marked completed or paid, including legacy records with no status"
         icon={CheckCircle2}
         iconClassName="text-emerald-600"
         iconContainerClassName="bg-emerald-50"

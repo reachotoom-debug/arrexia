@@ -2,7 +2,7 @@ import { getOverdueAgingBand } from "@/lib/collections/overdueAging";
 import { readAllPages } from "@/lib/db/readAllPages";
 import { compareCollectionPriority } from "@/lib/collections/priority";
 import { buildPaymentMonthlySeries, formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
-import { getWorkspaceCalendarDateNow } from "@/lib/datetime/workspaceCalendar";
+import { addCalendarDays, getWorkspaceCalendarDateNow, resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 /**
  * Server-side dashboard data loader - Dashboard v3
  */
@@ -27,6 +27,9 @@ import type {
 import type { DashboardSummaryPremium } from "../_components/PremiumKpiRow";
 import {
   calculateAveragePaymentTermsDays,
+  averageObservedPaymentDays,
+  getObservedPaymentDays,
+  summarizeOverdueAging,
   sumPaymentsReceivedInLast30CalendarDays,
 } from "./dashboardOverviewMetrics";
 
@@ -137,14 +140,10 @@ export async function getDashboardData(
   };
 
   const now = new Date();
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  const threeMonthsAgo = new Date();
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+  const businessDate = resolveWorkspaceEvaluationDate(now, workspaceTimeZone);
   const twelveMonthsAgo = new Date();
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
-  const fourteenDaysFromNow = new Date();
-  fourteenDaysFromNow.setDate(fourteenDaysFromNow.getDate() + 14);
+  const fourteenDaysFromNow = addCalendarDays(businessDate, 14) ?? businessDate;
 
   // --- Load invoices_view ----------------------------------------------------
   // Ledger truth: invoices_view is the single source of truth for AR fields
@@ -256,37 +255,24 @@ export async function getDashboardData(
   }
 
   const { data: paymentRows } = await readAllPages((from, to) => supabase
-    .from("payments_view").select("amount, net_amount, payment_date, created_at, status, currency")
+    .from("payments_view").select("invoice_id, amount, net_amount, payment_date, created_at, status, currency")
     .eq("workspace_id", workspaceId).is("archived_at", null)
     .order("id", { ascending: true }).range(from, to));
   const scopedPayments = paymentRows.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === workspaceCurrency);
 
   // --- Compute period stats for insight ---------------------------------------
-  const periodEnd = now;
-  const periodStart = new Date(now);
-  periodStart.setDate(periodStart.getDate() - 30);
-  const prevEnd = periodStart;
-  const prevStart = new Date(periodStart);
-  prevStart.setDate(prevStart.getDate() - 30);
+  const periodStart = addCalendarDays(businessDate, -29) ?? businessDate;
+  const prevEnd = addCalendarDays(periodStart, -1) ?? periodStart;
+  const prevStart = addCalendarDays(prevEnd, -29) ?? prevEnd;
 
-  function computePeriodStats(start: Date, end: Date): PeriodStats {
-    // Invoiced amount from invoices with issue_date in [start, end]
-    const invoicedAmount = safeInvoices
-      .filter((inv) => {
-        if (!inv.issueDate) return false;
-        const issueDate = new Date(inv.issueDate);
-        return issueDate >= start && issueDate <= end;
-      })
-      .reduce((sum, inv) => sum + inv.totalAmount, 0);
+  function computePeriodStats(start: string, end: string): PeriodStats {
+    const cohort = ledgerInvoices.filter((inv) =>
+      inv.issueDate && inv.issueDate >= start && inv.issueDate <= end
+    );
+    const invoicedAmount = cohort.reduce((sum, inv) => sum + inv.totalAmount, 0);
 
     // Collected amount from invoices_view.paid for invoices issued in [start, end]
-    const collectedAmount = safeInvoices
-      .filter((p) => {
-        if (!p.issueDate) return false;
-        const issueDate = new Date(p.issueDate);
-        return issueDate >= start && issueDate <= end;
-      })
-      .reduce((sum, p) => sum + p.paidAmount, 0);
+    const collectedAmount = cohort.reduce((sum, invoice) => sum + invoice.paidAmount, 0);
 
     // IMPORTANT: invoices_view is the source of truth for overdue.
     // Note: this is a “current-state” approximation for the insight period.
@@ -309,7 +295,7 @@ export async function getDashboardData(
     };
   }
 
-  const currentStats = computePeriodStats(periodStart, periodEnd);
+  const currentStats = computePeriodStats(periodStart, businessDate);
   const previousStats = computePeriodStats(prevStart, prevEnd);
 
   // Default currency from workspace settings (for display/formatting only)
@@ -322,12 +308,6 @@ export async function getDashboardData(
   ): DashboardInsight {
     const overdueDelta = calcDelta(current.overdueAmount, previous.overdueAmount);
     const highRiskDelta = calcDelta(current.highRiskAmount, previous.highRiskAmount);
-
-    const collectionRatioCurrent =
-      current.invoicedAmount > 0 ? (current.collectedAmount / current.invoicedAmount) * 100 : 0;
-    const collectionRatioPrev =
-      previous.invoicedAmount > 0 ? (previous.collectedAmount / previous.invoicedAmount) * 100 : 0;
-    const collectionDelta = collectionRatioCurrent - collectionRatioPrev;
 
     // Priority 1: Overdue trending up
     if (overdueDelta !== null && overdueDelta > 20 && current.overdueAmount > 0) {
@@ -356,35 +336,10 @@ export async function getDashboardData(
       };
     }
 
-    // Priority 3: Collection rate changes
-    if (collectionDelta > 5) {
-      return {
-        title: "Collections are improving",
-        message: `Collection rate is ${collectionRatioCurrent.toFixed(1)}%, up ${collectionDelta.toFixed(1)} percentage points from last period.`,
-        severity: "good",
-        primaryMetricLabel: "Collection Rate",
-        primaryMetricValue: `${collectionRatioCurrent.toFixed(1)}%`,
-        deltaLabel: "Improvement",
-        deltaValue: `+${collectionDelta.toFixed(1)}pp`,
-      };
-    }
-
-    if (collectionDelta < -5) {
-      return {
-        title: "Collection rate is softening",
-        message: `Collection rate is ${collectionRatioCurrent.toFixed(1)}%, down ${Math.abs(collectionDelta).toFixed(1)} percentage points from last period.`,
-        severity: "warning",
-        primaryMetricLabel: "Collection Rate",
-        primaryMetricValue: `${collectionRatioCurrent.toFixed(1)}%`,
-        deltaLabel: "Change",
-        deltaValue: `${collectionDelta.toFixed(1)}pp`,
-      };
-    }
-
     // Default: Neutral
     return {
-      title: "Steady collections this month",
-      message: `Invoiced ${formatCurrency(current.invoicedAmount, { currency: currencyCode })}, collected ${formatCurrency(current.collectedAmount, { currency: currencyCode })}. ${current.overdueAmount > 0 ? `${formatCurrency(current.overdueAmount, { currency: currencyCode })} overdue.` : "No overdue invoices."}`,
+      title: "Recent invoice cohort",
+      message: `Issued ${formatCurrency(current.invoicedAmount, { currency: currencyCode })}. Paid to date on those invoices: ${formatCurrency(current.collectedAmount, { currency: currencyCode })}. ${current.overdueAmount > 0 ? `${formatCurrency(current.overdueAmount, { currency: currencyCode })} overdue.` : "No overdue invoices."}`,
       severity: "neutral",
       primaryMetricLabel: "Collected",
       primaryMetricValue: formatCurrency(current.collectedAmount, { currency: currencyCode }),
@@ -439,33 +394,8 @@ export async function getDashboardData(
     .filter((inv) => inv.riskLevel === "high")
     .reduce((sum, inv) => sum + inv.outstanding, 0);
 
-  // Calculate DSO (rolling 3 months)
-  let dsoRolling3m: number | null = null;
-  // Rolling 3 months is OK for DSO (time-window metric).
-  const fullyPaidInvoices3m = ledgerInvoices.filter(
-    (inv) =>
-      inv.outstanding <= 0 &&
-      inv.issueDate &&
-      new Date(inv.issueDate) >= threeMonthsAgo
-  );
-
-  if (fullyPaidInvoices3m.length > 0) {
-    const daysToPay: number[] = [];
-
-    for (const inv of fullyPaidInvoices3m) {
-      const issue = new Date(inv.issueDate!);
-      const due = inv.dueDate ? new Date(inv.dueDate) : issue;
-      const days = Math.max(
-        Math.round((due.getTime() - issue.getTime()) / (1000 * 60 * 60 * 24)),
-        0
-      );
-      daysToPay.push(days);
-    }
-
-    if (daysToPay.length > 0) {
-      dsoRolling3m = Math.round(daysToPay.reduce((s, d) => s + d, 0) / daysToPay.length);
-    }
-  }
+  const observedPaymentDays = getObservedPaymentDays(ledgerInvoices, scopedPayments, businessDate);
+  const avgDaysToPay = averageObservedPaymentDays(observedPaymentDays.values());
 
   const summary: DashboardSummary = {
     totalInvoiced12m,
@@ -473,7 +403,7 @@ export async function getDashboardData(
     totalOutstandingNow,
     overdueAmountNow,
     highRiskExposureNow,
-    dsoRolling3m,
+    avgDaysToPay,
   };
 
   // --- Calculate monthly series (last 12 months) ------------------------------
@@ -569,9 +499,6 @@ export async function getDashboardData(
   const riskOverview: RiskOverview = computeRiskBuckets(arRiskInvoices, { mode: "ledger" });
 
   // --- Upcoming due (next 14 days) -------------------------------------------
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   // Collections exposure: upcoming invoices that are eligible for reminders/chase UI.
   // Aligns with Reminders eligibility: active, non-archived clients + outstanding > 0 + sent/partially_paid.
   const upcomingDue: UpcomingDueItem[] = ledgerInvoices
@@ -583,8 +510,8 @@ export async function getDashboardData(
         inv.clientIsActive &&
         inv.clientArchivedAt == null &&
         inv.dueDate &&
-        new Date(inv.dueDate) >= today &&
-        new Date(inv.dueDate) <= fourteenDaysFromNow
+        inv.dueDate >= businessDate &&
+        inv.dueDate <= fourteenDaysFromNow
     )
     .sort((a, b) => {
       const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
@@ -699,6 +626,7 @@ export async function getDashboardData(
     overdueAmount: arOverdueAmount,
     highRiskExposure: arHighRiskExposure,
     overdueInvoicesCount: arOverdueInvoices.length,
+    overdueAging: summarizeOverdueAging(arOverdueInvoices),
     topOverdueClients,
     topOverdueClientsHasMore,
     overdueInvoices: overdueInvoicesList,
@@ -706,11 +634,9 @@ export async function getDashboardData(
   };
 
   // --- Owner Overview Data ----------------------------------------------------
-  const invoicesLast30 = ledgerInvoices.filter((inv) => {
-    if (!inv.issueDate) return false;
-    const issueDate = new Date(inv.issueDate);
-    return issueDate >= thirtyDaysAgo;
-  });
+  const invoicesLast30 = ledgerInvoices.filter((inv) =>
+    inv.issueDate && inv.issueDate >= periodStart && inv.issueDate <= businessDate
+  );
 
   const totalInvoiced30 = invoicesLast30.reduce((sum, inv) => sum + inv.totalAmount, 0);
 
@@ -726,9 +652,9 @@ export async function getDashboardData(
     let status: "paid" | "overdue" | "sent" | "draft";
     if (inv.status === "paid") {
       status = "paid";
-    } else if (inv.status === "overdue") {
+    } else if (inv.isOverdue && inv.outstanding > 0) {
       status = "overdue";
-    } else if (inv.status === "sent") {
+    } else if (inv.status === "sent" || inv.status === "partially_paid") {
       status = "sent";
     } else {
       status = "draft";
@@ -780,26 +706,10 @@ export async function getDashboardData(
 
   const allBestClients = Array.from(clientPaymentsMap.values())
     .map((client) => {
-      // Calculate avgDays: average days between invoice issue date and payment date per client
-      let avgDays: number | null = null;
-      const paymentDays: number[] = [];
-      
-      for (const inv of safeInvoices) {
-        if (inv.clientId !== client.clientId || !inv.issueDate || !inv.dueDate) continue;
-        if (inv.paidAmount <= 0) continue;
-
-        const issueDate = new Date(inv.issueDate);
-        const dueDate = new Date(inv.dueDate);
-        const daysDiff = Math.max(
-          Math.round((dueDate.getTime() - issueDate.getTime()) / (1000 * 60 * 60 * 24)),
-          0
-        );
-        paymentDays.push(daysDiff);
-      }
-      
-      if (paymentDays.length > 0) {
-        avgDays = Math.round(paymentDays.reduce((s, d) => s + d, 0) / paymentDays.length);
-      }
+      const avgDays = averageObservedPaymentDays(
+        Array.from(client.invoiceIds, (id) => observedPaymentDays.get(id))
+          .filter((days): days is number => days !== undefined)
+      );
 
       return {
         clientName: client.clientName,
@@ -872,7 +782,7 @@ export async function getDashboardData(
       totalInvoiced: totalInvoiced30,
       totalCollected: totalCollected30,
       collectionRate,
-      dso: dsoRolling3m,
+      avgDaysToPay,
     },
     funnel,
     bestClients,
@@ -1023,7 +933,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
       .order("id", { ascending: true }).range(from, to)),
     readAllPages((from, to) => supabase
       .from("payments_view")
-      .select("amount, net_amount, payment_date, created_at, status, currency")
+      .select("invoice_id, amount, net_amount, payment_date, created_at, status, currency")
       .eq("workspace_id", workspaceId)
       .is("archived_at", null).order("id", { ascending: true }).range(from, to)),
   ]);
@@ -1059,6 +969,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
   }
 
   let paymentsRaw: Array<{
+    invoice_id: string | null;
     amount: number | string | null;
     net_amount: number | string | null;
     payment_date: string | null;
@@ -1139,6 +1050,11 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
 
   // Average invoice payment terms (issue → due) on fully paid invoices in the last 3 months.
   const avgPaymentTermsDays = calculateAveragePaymentTermsDays(safeInvoices, threeMonthsAgo);
+  const avgDaysToPay = averageObservedPaymentDays(getObservedPaymentDays(
+    safeInvoices,
+    paymentsRaw.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === defaultCurrency),
+    resolveWorkspaceEvaluationDate(now, workspaceTimeZone)
+  ).values());
 
   // Calculate totals for previous 12 months (for deltas)
   const invoicesPrev12m = safeInvoices.filter(
@@ -1164,7 +1080,6 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
   const outstandingPct = 0; // Would need historical snapshot
   const overduePct = 0;
   const highRiskPct = 0;
-  const dsoPct = 0;
 
   // Build monthly trends (12 months) - calculate for each month
   const monthlyTrends: {
@@ -1173,14 +1088,12 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
     overdue: number[];
     highRisk: number[];
     outstanding: number[];
-    dso: number[];
   } = {
     invoiced: [],
     collected: [],
     overdue: [],
     highRisk: [],
     outstanding: [],
-    dso: [],
   };
 
   // IMPORTANT: invoices_view is the source of truth for overdue/risk (no due_date/status recompute).
@@ -1230,8 +1143,6 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
       outstandingAtMonthEnd.reduce((sum, inv) => sum + inv.outstanding, 0)
     );
 
-    // DSO for this month (simplified: use rolling 3m value for recent months)
-    monthlyTrends.dso.push(i >= 9 ? (avgPaymentTermsDays ?? 0) : 0);
   }
 
   return {
@@ -1243,7 +1154,7 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
       totalOutstanding: totalOutstandingNow,
       overdueAmount: overdueAmountNow,
       highRiskExposure: highRiskExposureNow,
-      dso: avgPaymentTermsDays ?? 0,
+      avgDaysToPay,
       avgPaymentTermsDays,
       paymentsLast30Days,
       paymentsLast30DaysCount,
@@ -1255,7 +1166,6 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
       outstandingPct,
       overduePct,
       highRiskPct,
-      dsoPct,
     },
     periods: {
       invoicedLabel: "All time",
@@ -1263,7 +1173,6 @@ export async function getDashboardSummary(workspaceId: string, scopeCurrency?: s
       outstandingLabel: "Open balance",
       overdueLabel: "Overdue",
       highRiskLabel: "Age/amount review · not an aging band",
-      dsoLabel: "Avg invoice terms · 3 months",
     },
   };
 }

@@ -1,5 +1,5 @@
 import { formatCurrency } from "@/lib/format/currency";
-import { DollarSign, TrendingUp, AlertTriangle, Target, Calendar } from "lucide-react";
+import { DollarSign, TrendingUp, AlertTriangle, Target } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { MetricCard } from "./MetricCard";
 
@@ -13,7 +13,7 @@ export interface DashboardSummaryPremium {
     totalOutstanding: number;
     overdueAmount: number;
     highRiskExposure: number;
-    dso: number;
+    avgDaysToPay?: number | null;
     /** Avg issue-to-due days on fully paid invoices; null when no qualifying data. */
     avgPaymentTermsDays?: number | null;
     paymentsLast30Days?: number;
@@ -25,7 +25,6 @@ export interface DashboardSummaryPremium {
     outstanding: number[];
     overdue: number[];
     highRisk: number[];
-    dso: number[];
   };
   deltas: {
     invoicedPct: number;
@@ -33,7 +32,6 @@ export interface DashboardSummaryPremium {
     outstandingPct: number;
     overduePct: number;
     highRiskPct: number;
-    dsoPct: number;
   };
   periods: {
     invoicedLabel: string;
@@ -41,7 +39,6 @@ export interface DashboardSummaryPremium {
     outstandingLabel: string;
     overdueLabel: string;
     highRiskLabel: string;
-    dsoLabel: string;
   };
 }
 
@@ -72,7 +69,7 @@ export function PremiumKpiRow({ summary, isLoading = false }: PremiumKpiRowProps
   if (isLoading) {
     return (
       <div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-4">
-        {Array.from({ length: 6 }).map((_, index) => (
+        {Array.from({ length: 5 }).map((_, index) => (
           <div
             key={index}
             className="relative flex min-h-[120px] items-stretch justify-between rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm"
@@ -180,23 +177,6 @@ export function PremiumKpiRow({ summary, isLoading = false }: PremiumKpiRowProps
         fill: "fill-red-100/40",
       },
       formatter: (v) => formatCurrency(v, { currency }),
-    },
-    {
-      key: "dso",
-      label: "DSO",
-      periodKey: "dsoLabel",
-      deltaKey: "dsoPct",
-      trendKey: "dso",
-      icon: Calendar,
-      inverse: true,
-      period: "Rolling 3 months",
-      bottomLabel: "Days sales outstanding",
-      valueColor: "text-indigo-700",
-      sparklineColors: {
-        stroke: "stroke-indigo-400",
-        fill: "fill-indigo-100/40",
-      },
-      formatter: (v) => `${Math.round(v)} days`,
     },
   ];
 
