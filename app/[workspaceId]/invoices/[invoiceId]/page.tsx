@@ -357,23 +357,6 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
     <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6">
       {/* Archived Banner */}
       {isArchived && <ArchivedBanner entityType="invoice" />}
-      {collectionHold === "held" && (
-        <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Collection hold active. You can still send this invoice. Reminders already admitted for delivery may complete.
-        </p>
-      )}
-      {canManageCollection && (privateCollection?.data && !privateCollection.error ? (
-        <PrivateCollectionPanel
-          workspaceId={workspaceId}
-          invoiceId={invoice.id}
-          privateNote={privateCollection.data.privateNote}
-          held={privateCollection.data.held}
-          reviewDate={privateCollection.data.reviewDate}
-        />
-      ) : (
-        <p role="status" className="text-sm text-slate-600">Private collection details are unavailable.</p>
-      ))}
-
       {/* Header with Logo */}
       {branding.logoUrl && (
         <div className="flex justify-start">
@@ -394,63 +377,75 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
           <h1 className="text-2xl font-semibold text-slate-900">
             {invoice.invoice_number}
           </h1>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <StatusBadge type="invoice" status={paymentStatus || invoice.status || "sent"} />
+            {collectionHold === "held" && (
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                Collection on hold
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {!isArchived && (
-            <>
-              <Link
-                href={`/${workspaceId}/invoices/${invoice.id}/edit`}
-                className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Edit Invoice
-              </Link>
-              {showRecordPayment && recordPaymentHref ? (
+        <div>
+          <div className="flex flex-wrap gap-2">
+            {!isArchived && (
+              <>
                 <Link
-                  href={recordPaymentHref}
-                  className="inline-flex items-center rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white shadow-sm hover:bg-blue-700"
-                >
-                  Record Payment
-                </Link>
-              ) : null}
-              {showCloneInvoiceAction ? (
-                <Link
-                  href={`/${workspaceId}/invoices/new?clone=${invoice.id}`}
+                  href={`/${workspaceId}/invoices/${invoice.id}/edit`}
                   className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  Clone Invoice
+                  Edit Invoice
                 </Link>
-              ) : null}
-              <SendInvoiceButton
-                workspaceId={workspaceId}
-                invoiceId={invoice.id}
-                clientEmail={billToEmail ?? undefined}
-                invoiceNumber={invoice.invoice_number}
-                sandboxMode={sandboxMode}
-                sandboxTestRecipientEmail={sandboxTestRecipientEmail}
-              />
+                {showRecordPayment && recordPaymentHref ? (
+                  <Link
+                    href={recordPaymentHref}
+                    className="inline-flex items-center rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white shadow-sm hover:bg-blue-700"
+                  >
+                    Record Payment
+                  </Link>
+                ) : null}
+                {showCloneInvoiceAction ? (
+                  <Link
+                    href={`/${workspaceId}/invoices/new?clone=${invoice.id}`}
+                    className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Clone Invoice
+                  </Link>
+                ) : null}
+                <SendInvoiceButton
+                  workspaceId={workspaceId}
+                  invoiceId={invoice.id}
+                  clientEmail={billToEmail ?? undefined}
+                  invoiceNumber={invoice.invoice_number}
+                  sandboxMode={sandboxMode}
+                  sandboxTestRecipientEmail={sandboxTestRecipientEmail}
+                />
+                <InvoiceArchiveButton
+                  workspaceId={workspaceId}
+                  invoiceId={invoice.id}
+                  isArchived={false}
+                />
+              </>
+            )}
+            {isArchived && (
               <InvoiceArchiveButton
                 workspaceId={workspaceId}
                 invoiceId={invoice.id}
-                isArchived={false}
+                isArchived={true}
               />
-            </>
-          )}
-          {isArchived && (
-            <InvoiceArchiveButton
-              workspaceId={workspaceId}
-              invoiceId={invoice.id}
-              isArchived={true}
+            )}
+            <DownloadInvoicePdfButton
+              pdfHref={buildInvoicePdfApiPath(workspaceId, invoice.id)}
+              fileName={`invoice-${invoice.invoice_number}.pdf`}
+              className="inline-flex items-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             />
+          </div>
+          {!isArchived && collectionHold === "held" && (
+            <p className="mt-2 text-xs text-amber-800">
+              Send Invoice is still available during a collection hold.
+            </p>
           )}
-          <DownloadInvoicePdfButton
-            pdfHref={buildInvoicePdfApiPath(workspaceId, invoice.id)}
-            fileName={`invoice-${invoice.invoice_number}.pdf`}
-            className="inline-flex items-center rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          />
         </div>
       </div>
 
@@ -870,6 +865,26 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
           </div>
         </div>
       </div>
+      {canManageCollection && (
+        <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <summary className="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            Internal collection controls
+          </summary>
+          {privateCollection?.data && !privateCollection.error ? (
+            <PrivateCollectionPanel
+              workspaceId={workspaceId}
+              invoiceId={invoice.id}
+              privateNote={privateCollection.data.privateNote}
+              held={privateCollection.data.held}
+              reviewDate={privateCollection.data.reviewDate}
+            />
+          ) : (
+            <p role="status" className="border-t border-slate-200 p-4 text-sm text-slate-600">
+              Private collection details are unavailable.
+            </p>
+          )}
+        </details>
+      )}
     </div>
   );
 }
