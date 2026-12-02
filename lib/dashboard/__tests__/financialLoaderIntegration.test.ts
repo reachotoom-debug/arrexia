@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { it, mock } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as server from "@/lib/supabase/server";
 import { getDashboardCurrencies, getDashboardData, getDashboardSummary } from "@/app/[workspaceId]/dashboard/_utils/dataLoader";
+import { ObservedPaymentSpeedTable } from "@/app/[workspaceId]/dashboard/_components/ObservedPaymentSpeed";
+import { buildClientObservedPaymentSpeed } from "@/app/[workspaceId]/dashboard/_utils/dashboardOverviewMetrics";
+import { loadObservedPaymentRows } from "@/lib/dashboard/observedPaymentLoader";
 import { getEligibleReminders } from "@/lib/reminders/getEligibleReminders";
 import { checkRuleOccurrenceDuplicateBeforeSend } from "@/lib/reminders/ruleOccurrenceGuard";
 
@@ -13,6 +18,7 @@ function database(tables: Record<string, Row[]>, failTable?: string) {
     const query = {
       select() { return query; },
       eq(key: string, value: unknown) { filters.push(r => r[key] === value); return query; },
+      in(key: string, values: unknown[]) { filters.push(r => values.includes(r[key])); return query; },
       is(key: string, value: unknown) { filters.push(r => (r[key] ?? null) === value); return query; },
       gt(key: string, value: number) { filters.push(r => Number(r[key]) > value); return query; },
       gte() { return query; },
@@ -100,6 +106,84 @@ it("dashboard fails explicitly on a later financial page rather than publishing 
   const spy = install({ settings, invoices_view: Array.from({ length: 501 }, (_, id) => ({ id, workspace_id: "w", base_status: "sent", archived_at: null })) }, "invoices_view");
   try { await assert.rejects(getDashboardSummary("w", "USD"), /later page failure/); }
   finally { spy.mock.restore(); }
+});
+it("Performance groups full settlements by workspace month, client and selected currency", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-30T22:30:00Z") });
+  const invoice = { workspace_id: "w", client_id: "c", client_name: "Client", base_status: "sent", issue_date: "2026-09-01", due_date: "2026-10-03", total: 100, paid: 100, outstanding: 0, currency: "USD" };
+  const payment = (invoice_id: string, payment_date: string, amount: number) => ({
+    invoice_id, payment_date, amount, status: "completed", workspace_id: "w", currency: "USD",
+  });
+  const spy = install({ settings, invoices_view: [
+    { ...invoice, id: "early" },
+    { ...invoice, id: "late", due_date: "2026-09-20" },
+    { ...invoice, id: "foreign-payment" },
+    { ...invoice, id: "wrong-currency" },
+    { ...invoice, id: "foreign-invoice", workspace_id: "other" },
+  ], payments_view: [
+    payment("early", "2026-09-24", 60),
+    payment("early", "2026-10-01", 40),
+    payment("late", "2026-09-25", 100),
+    { ...payment("foreign-payment", "2026-10-01", 100), workspace_id: "other" },
+    { ...payment("wrong-currency", "2026-10-01", 100), currency: "EUR" },
+    payment("foreign-invoice", "2026-10-01", 100),
+  ] });
+  try {
+    const speed = (await getDashboardData("w", "USD")).ownerOverview.paymentSpeed;
+    assert.equal(speed.windowEnd, "2026-10-01");
+    assert.deepEqual(speed.monthly.filter(row => row.count > 0), [
+      { key: "2026-09", label: "2026-09", count: 1, daysToPay: 24, daysRelativeToDue: 5 },
+      { key: "2026-10", label: "2026-10", count: 1, daysToPay: 30, daysRelativeToDue: -2 },
+    ]);
+    assert.deepEqual(speed.clients, [
+      { key: "c", label: "Client", count: 2, daysToPay: 27, daysRelativeToDue: 1.5 },
+    ]);
+    const empty = (await getDashboardData("w", "EUR")).ownerOverview.paymentSpeed;
+    assert.equal(empty.clients.length, 0);
+    assert.ok(empty.monthly.length > 0);
+    assert.ok(empty.monthly.every(row => row.count === 0 && row.daysToPay === null && row.daysRelativeToDue === null));
+  } finally { spy.mock.restore(); mock.timers.reset(); }
+});
+it("client timing keeps currencies separate and omits missing dates and ambiguous payments", async () => {
+  const invoice = { issueDate: "2026-09-01", dueDate: "2026-09-20", totalAmount: 100, outstanding: 0 };
+  const invoices = [
+    { ...invoice, id: "usd", currency: "USD" },
+    { ...invoice, id: "eur", currency: "EUR" },
+    { ...invoice, id: "wrong-currency", currency: "USD" },
+    { ...invoice, id: "missing-payment-date", currency: "USD" },
+    { ...invoice, id: "missing-due-date", currency: "USD", dueDate: null },
+    { ...invoice, id: "reversal", currency: "USD" },
+    { ...invoice, id: "foreign", currency: "GBP" },
+  ];
+  const payment = (invoice_id: string, currency: string, amount = 100) => ({
+    invoice_id, currency, amount, payment_date: "2026-09-15", status: "completed", workspace_id: "w",
+  });
+  const spy = install({ payments_view: [
+    payment("usd", "USD"),
+    { ...payment("eur", "EUR"), payment_date: "2026-09-22" },
+    payment("wrong-currency", "EUR"),
+    { ...payment("missing-payment-date", "USD"), payment_date: null, created_at: "2026-09-15T12:00:00Z" },
+    payment("missing-due-date", "USD"),
+    payment("reversal", "USD"),
+    payment("reversal", "USD", -10),
+    { ...payment("foreign", "GBP"), workspace_id: "other" },
+    payment("other-client", "USD"),
+  ] });
+  try {
+    const supabase = await server.supabaseServer();
+    const payments = await loadObservedPaymentRows(supabase, "w", invoices.map(row => row.id));
+    assert.ok(!payments.some(row => row.invoice_id === "other-client"));
+    const result = buildClientObservedPaymentSpeed(invoices, payments, "USD", "2026-10-01");
+    assert.equal(result.windowStart, "2026-07-04");
+    assert.deepEqual(result.currencies, [
+      { key: "EUR", label: "EUR", count: 1, daysToPay: 21, daysRelativeToDue: 2 },
+      { key: "GBP", label: "GBP", count: 0, daysToPay: null, daysRelativeToDue: null },
+      { key: "USD", label: "USD", count: 1, daysToPay: 14, daysRelativeToDue: -5 },
+    ]);
+    const markup = renderToStaticMarkup(createElement(ObservedPaymentSpeedTable, { group: "Currency", rows: result.currencies }));
+    assert.match(markup, /2 days late/);
+    assert.match(markup, /5 days early/);
+    assert.match(markup, /GBP<\/th><td[^>]*>0<\/td><td[^>]*>Unavailable<\/td><td[^>]*>Unavailable<\/td>/);
+  } finally { spy.mock.restore(); }
 });
 it("successful reminder history beyond the first page suppresses a duplicate candidate", async () => {
   const invoice = { id: "i", workspace_id: "w", client_id: "c", due_date: "2026-10-15", outstanding: 100, paid: 0, total: 100, base_status: "sent", client_is_active: true, client_archived_at: null, archived_at: null, clients: { email: "fixture@example.invalid" } };

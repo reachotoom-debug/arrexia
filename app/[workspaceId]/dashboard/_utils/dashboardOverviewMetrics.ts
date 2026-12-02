@@ -23,20 +23,26 @@ function isEligiblePaymentStatus(status: string | null): boolean {
   return ELIGIBLE_PAYMENT_STATUSES.has(status);
 }
 
+type SettlementInvoice = {
+  id: string;
+  totalAmount: number;
+  outstanding: number;
+  issueDate: string | null;
+};
+
+export function getPaymentObservationWindow(windowEnd: string) {
+  return { windowStart: addCalendarDays(windowEnd, -89), windowEnd };
+}
+
 /** Measure from invoice issue to the recorded payment that covers the balance. */
-export function getObservedPaymentDays(
-  invoices: ReadonlyArray<{
-    id: string;
-    totalAmount: number;
-    outstanding: number;
-    issueDate: string | null;
-  }>,
+export function getObservedSettlements(
+  invoices: ReadonlyArray<SettlementInvoice>,
   payments: ReadonlyArray<PaymentRowForDashboard & { invoice_id: string | null }>,
   businessDate: string
-): Map<string, number> {
-  const observedDays = new Map<string, number>();
-  const start = addCalendarDays(businessDate, -89);
-  if (!start) return observedDays;
+): Map<string, { paymentDate: string; daysToPay: number }> {
+  const observations = new Map<string, { paymentDate: string; daysToPay: number }>();
+  const { windowStart } = getPaymentObservationWindow(businessDate);
+  if (!windowStart) return observations;
   const settled = new Map(invoices.filter((invoice) =>
     invoice.totalAmount > 0 && invoice.outstanding <= 0 && invoice.issueDate
   ).map((invoice) => [invoice.id, invoice]));
@@ -72,13 +78,108 @@ export function getObservedPaymentDays(
       // Ignore rounding noise only, rather than treating a real shortfall as paid.
       if (paid + Number.EPSILON * Math.max(paid, invoice.totalAmount) < invoice.totalAmount) continue;
       const days = differenceCalendarDays(payment.date, invoice.issueDate!);
-      if (payment.date >= start && days !== null && days >= 0) {
-        observedDays.set(id, days);
+      if (payment.date >= windowStart && days !== null && days >= 0) {
+        observations.set(id, { paymentDate: payment.date, daysToPay: days });
       }
       break;
     }
   }
-  return observedDays;
+  return observations;
+}
+
+export function getObservedPaymentDays(
+  invoices: ReadonlyArray<SettlementInvoice>,
+  payments: ReadonlyArray<PaymentRowForDashboard & { invoice_id: string | null }>,
+  businessDate: string
+): Map<string, number> {
+  return new Map(Array.from(getObservedSettlements(invoices, payments, businessDate),
+    ([id, observation]) => [id, observation.daysToPay]));
+}
+
+type PaymentSpeed = { daysToPay: number; daysRelativeToDue: number };
+
+function summarizePaymentSpeed(
+  key: string,
+  label: string,
+  observations: PaymentSpeed[]
+) {
+  const count = observations.length;
+  return {
+    key,
+    label,
+    count,
+    daysToPay: count ? observations.reduce((sum, row) => sum + row.daysToPay, 0) / count : null,
+    daysRelativeToDue: count
+      ? observations.reduce((sum, row) => sum + row.daysRelativeToDue, 0) / count
+      : null,
+  };
+}
+
+export type PaymentSpeedRow = ReturnType<typeof summarizePaymentSpeed>;
+
+export function buildClientObservedPaymentSpeed(
+  invoices: ReadonlyArray<SettlementInvoice & { currency: string | null; dueDate: string | null }>,
+  payments: ReadonlyArray<PaymentRowForDashboard & { invoice_id: string | null; currency: string | null }>,
+  fallbackCurrency: string,
+  businessDate: string
+) {
+  const currencyOf = (row: { currency: string | null }) =>
+    row.currency?.trim().toUpperCase() || fallbackCurrency;
+  const currencies = Array.from(new Set(invoices.map(currencyOf))).sort();
+  return {
+    ...getPaymentObservationWindow(businessDate),
+    currencies: currencies.map(currency => {
+      const scopedInvoices = invoices.filter(invoice => currencyOf(invoice) === currency);
+      const scopedPayments = payments.filter(payment => currencyOf(payment) === currency);
+      const settlements = getObservedSettlements(scopedInvoices, scopedPayments, businessDate);
+      return buildObservedPaymentSpeed(scopedInvoices, settlements, currency, businessDate).summary;
+    }),
+  };
+}
+
+/** Summarize a single workspace and currency using the same settlement cohort. */
+export function buildObservedPaymentSpeed(
+  invoices: ReadonlyArray<SettlementInvoice & {
+    dueDate: string | null;
+    clientId?: string | null;
+    clientName?: string | null;
+  }>,
+  settlements: ReturnType<typeof getObservedSettlements>,
+  currency: string,
+  businessDate: string
+) {
+  const window = getPaymentObservationWindow(businessDate);
+  const monthly = new Map<string, PaymentSpeed[]>();
+  for (let date = window.windowStart; date && date <= window.windowEnd; date = addCalendarDays(date, 1)) {
+    const month = date.slice(0, 7);
+    if (!monthly.has(month)) monthly.set(month, []);
+  }
+  const clients = new Map<string, { label: string; observations: PaymentSpeed[] }>();
+  const observations: PaymentSpeed[] = [];
+  for (const invoice of invoices) {
+    const settlement = settlements.get(invoice.id);
+    if (!settlement || !invoice.dueDate || addCalendarDays(invoice.dueDate, 0) !== invoice.dueDate) continue;
+    const daysRelativeToDue = differenceCalendarDays(settlement.paymentDate, invoice.dueDate);
+    if (daysRelativeToDue === null) continue;
+    const observation = { daysToPay: settlement.daysToPay, daysRelativeToDue };
+    observations.push(observation);
+    monthly.get(settlement.paymentDate.slice(0, 7))?.push(observation);
+    if (invoice.clientId) {
+      const client = clients.get(invoice.clientId) ?? {
+        label: invoice.clientName || "Unnamed client",
+        observations: [],
+      };
+      client.observations.push(observation);
+      clients.set(invoice.clientId, client);
+    }
+  }
+  return {
+    ...window,
+    summary: summarizePaymentSpeed(currency, currency, observations),
+    monthly: Array.from(monthly, ([month, rows]) => summarizePaymentSpeed(month, month, rows)),
+    clients: Array.from(clients, ([id, client]) => summarizePaymentSpeed(id, client.label, client.observations))
+      .sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key)),
+  };
 }
 
 export function summarizeOverdueAging(

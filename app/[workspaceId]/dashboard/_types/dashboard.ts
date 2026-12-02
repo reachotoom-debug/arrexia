@@ -2,6 +2,8 @@
  * Dashboard data types - Dashboard v3
  */
 
+import type { buildObservedPaymentSpeed } from "../_utils/dashboardOverviewMetrics";
+
 export interface DashboardSummary {
   totalInvoiced12m: number;
   totalCollected12m: number;
@@ -73,6 +75,7 @@ export interface ArFocusData {
 }
 
 export interface OwnerOverviewData {
+  paymentSpeed: ReturnType<typeof buildObservedPaymentSpeed>;
   last30: {
     totalInvoiced: number;
     totalCollected: number;

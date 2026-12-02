@@ -5,6 +5,10 @@ import Link from "next/link";
 import { formatClientCurrencyAmounts, sumClientCurrencyAmounts } from "@/lib/clients/currencyPresentation";
 import { getPaymentTermsLabel } from "@/lib/utils/payment-terms";
 import { KPI } from "@/app/[workspaceId]/dashboard/_components/KPI";
+import { ObservedPaymentSpeedTable, PaymentObservationPeriod } from "@/app/[workspaceId]/dashboard/_components/ObservedPaymentSpeed";
+import { buildClientObservedPaymentSpeed } from "@/app/[workspaceId]/dashboard/_utils/dashboardOverviewMetrics";
+import { loadObservedPaymentRows } from "@/lib/dashboard/observedPaymentLoader";
+import { resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 import { ArchivedBanner } from "@/components/ui/archived-banner";
 import { InactiveBanner } from "@/components/ui/inactive-banner";
 import { ToggleClientActive } from "./_components/ToggleClientActive";
@@ -34,7 +38,7 @@ export default async function ClientPage({ params }: ClientPageProps) {
 
   const { data: settings } = await supabase
     .from("settings")
-    .select("default_currency")
+    .select("default_currency, timezone")
     .eq("workspace_id", workspaceId)
     .maybeSingle();
 
@@ -93,6 +97,22 @@ export default async function ClientPage({ params }: ClientPageProps) {
   const totalBilled = formatTotals(invoicesWithTotals, "total");
   const totalPaid = formatTotals(invoicesWithTotals, "paid");
   const outstandingBalance = formatTotals(collectibleInvoices, "outstanding");
+  const observationInvoices = invoicesWithTotals.filter(invoice => invoice.base_status !== "draft" && invoice.base_status !== "void");
+  const paymentRows = await loadObservedPaymentRows(supabase, workspaceId,
+    observationInvoices.filter(invoice => invoice.total > 0 && invoice.outstanding <= 0).map(invoice => invoice.id));
+  const paymentSpeed = buildClientObservedPaymentSpeed(
+    observationInvoices.map(invoice => ({
+      id: invoice.id,
+      issueDate: invoice.issue_date,
+      dueDate: invoice.due_date,
+      totalAmount: invoice.total,
+      outstanding: invoice.outstanding,
+      currency: invoice.currency,
+    })),
+    paymentRows,
+    workspaceDefaultCurrency,
+    resolveWorkspaceEvaluationDate(new Date(), settings?.timezone)
+  );
 
   return (
     <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6">
@@ -221,11 +241,16 @@ export default async function ClientPage({ params }: ClientPageProps) {
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Payment Terms</dt>
+            <dt className="text-xs text-slate-500">Contractual payment terms</dt>
             <dd className="text-sm text-slate-900 mt-1">
               {getPaymentTermsLabel(client.payment_terms)}
             </dd>
           </div>
+          <section className="min-w-0 md:col-span-2">
+            <h3 className="text-sm font-semibold text-slate-700">Observed payment timing</h3>
+            <PaymentObservationPeriod windowStart={paymentSpeed.windowStart} windowEnd={paymentSpeed.windowEnd} />
+            <ObservedPaymentSpeedTable group="Currency" rows={paymentSpeed.currencies} />
+          </section>
           <div>
             <dt className="text-xs text-slate-500">Status</dt>
             <dd className="text-sm text-slate-900 mt-1 capitalize">

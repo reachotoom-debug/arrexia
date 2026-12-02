@@ -2,7 +2,8 @@ import { formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
 import { RevenueOverviewChart } from "@/components/dashboard/RevenueOverviewChart";
 import { StatusFunnelChart } from "@/components/dashboard/StatusFunnelChart";
 import { ChartEmptyState } from "./ChartEmptyState";
-import type { DashboardData } from "../../_types/dashboard";
+import { ObservedPaymentSpeedTable, PaymentObservationPeriod } from "./ObservedPaymentSpeed";
+import type { DashboardData } from "../_types/dashboard";
 
 interface OwnerOverviewViewProps {
   data: DashboardData;
@@ -31,18 +32,7 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
   const collectedMonthly = data.series?.collectedMonthly ?? [];
   const totalInvoiced12m = data.summary?.totalInvoiced12m ?? 0;
 
-  if (!hasOwnerOverviewData(data)) {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
-        <ChartEmptyState
-          title="No dashboard data yet"
-          description="Create your first client, invoice, or payment to populate owner insights."
-          href={workspaceId ? `/${workspaceId}/invoices/new` : undefined}
-          actionLabel={workspaceId ? "Create invoice" : undefined}
-        />
-      </div>
-    );
-  }
+  const paymentSpeed = data.ownerOverview.paymentSpeed;
 
   const revenueChartData = invoicedMonthly.map((inv) => {
     const collected = collectedMonthly.find(row => row.month === inv.month)?.amount ?? 0;
@@ -65,7 +55,7 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+      {hasOwnerOverviewData(data) ? <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <RevenueOverviewChart
           data={revenueChartData}
           workspaceId={workspaceId}
@@ -78,7 +68,24 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
           workspaceId={workspaceId}
           currency={data.defaultCurrency ?? "USD"}
         />
-      </div>
+      </div> : (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
+          <ChartEmptyState
+            title="No dashboard data yet"
+            description="Create your first client, invoice, or payment to populate owner insights."
+            href={workspaceId ? `/${workspaceId}/invoices/new` : undefined}
+            actionLabel={workspaceId ? "Create invoice" : undefined}
+          />
+        </div>
+      )}
+      <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <h2 className="text-sm font-semibold text-slate-900">Observed payment speed ({paymentSpeed.summary.label})</h2>
+        <PaymentObservationPeriod windowStart={paymentSpeed.windowStart} windowEnd={paymentSpeed.windowEnd} />
+        <h3 className="mt-4 text-sm font-medium text-slate-700">By full-payment month</h3>
+        <ObservedPaymentSpeedTable group="Month" rows={paymentSpeed.monthly.map(row => ({ ...row, label: formatYearMonth(row.key) }))} />
+        <h3 className="mt-4 text-sm font-medium text-slate-700">By client</h3>
+        <ObservedPaymentSpeedTable group="Client" rows={paymentSpeed.clients} />
+      </section>
     </div>
   );
 }

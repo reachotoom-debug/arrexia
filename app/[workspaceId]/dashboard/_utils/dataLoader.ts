@@ -2,6 +2,7 @@ import { getOverdueAgingBand } from "@/lib/collections/overdueAging";
 import { readAllPages } from "@/lib/db/readAllPages";
 import { compareCollectionPriority } from "@/lib/collections/priority";
 import { buildPaymentMonthlySeries, formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
+import { loadObservedPaymentRows } from "@/lib/dashboard/observedPaymentLoader";
 import { addCalendarDays, getWorkspaceCalendarDateNow, resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 /**
  * Server-side dashboard data loader - Dashboard v3
@@ -28,7 +29,9 @@ import type { DashboardSummaryPremium } from "../_components/PremiumKpiRow";
 import {
   calculateAveragePaymentTermsDays,
   averageObservedPaymentDays,
+  buildObservedPaymentSpeed,
   getObservedPaymentDays,
+  getObservedSettlements,
   summarizeOverdueAging,
   sumPaymentsReceivedInLast30CalendarDays,
 } from "./dashboardOverviewMetrics";
@@ -254,10 +257,7 @@ export async function getDashboardData(
     }
   }
 
-  const { data: paymentRows } = await readAllPages((from, to) => supabase
-    .from("payments_view").select("invoice_id, amount, net_amount, payment_date, created_at, status, currency")
-    .eq("workspace_id", workspaceId).is("archived_at", null)
-    .order("id", { ascending: true }).range(from, to));
+  const paymentRows = await loadObservedPaymentRows(supabase, workspaceId);
   const scopedPayments = paymentRows.filter(row => (row.currency?.trim().toUpperCase() || fallbackCurrency) === workspaceCurrency);
 
   // --- Compute period stats for insight ---------------------------------------
@@ -394,7 +394,9 @@ export async function getDashboardData(
     .filter((inv) => inv.riskLevel === "high")
     .reduce((sum, inv) => sum + inv.outstanding, 0);
 
-  const observedPaymentDays = getObservedPaymentDays(ledgerInvoices, scopedPayments, businessDate);
+  const settlements = getObservedSettlements(ledgerInvoices, scopedPayments, businessDate);
+  const observedPaymentDays = new Map(Array.from(settlements,
+    ([id, observation]) => [id, observation.daysToPay]));
   const avgDaysToPay = averageObservedPaymentDays(observedPaymentDays.values());
 
   const summary: DashboardSummary = {
@@ -778,6 +780,7 @@ export async function getDashboardData(
   const problemClients = allProblemClients.slice(0, 10);
 
   const ownerOverview: OwnerOverviewData = {
+    paymentSpeed: buildObservedPaymentSpeed(ledgerInvoices, settlements, workspaceCurrency, businessDate),
     last30: {
       totalInvoiced: totalInvoiced30,
       totalCollected: totalCollected30,

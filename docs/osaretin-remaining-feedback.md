@@ -4,10 +4,10 @@ Baseline is released and reconciled `8fc0261`. Items were checked against Osaret
 
 | Items | Classification and next step |
 | --- | --- |
-| #8 payment timing | The dashboard now separates contractual terms from recorded issue-to-full-payment days. Per-client days late beside terms remains open. |
+| #8 payment timing | Implemented locally. Client details show observed days to full payment and early/late timing beside contractual terms, by currency, with a 90-day workspace calendar window and qualifying invoice counts. |
 | #9 expected payment dates | Estimates, commitments, client lateness history and weekly cash projection remain enhancements pending definition. Upcoming due dates are contractual. |
 | #10 collection rate | The lifetime rate remains paid ÷ issued value. A due-only comparison or additional cohort rate remains a product decision. Existing issue-cohort copy clarifies paid-to-date. |
-| #11 DSO | Terms-based DSO removed. Finance DSO and speed metrics by month and client on Performance remain open. |
+| #11 DSO | Terms-based DSO removed. Observed payment speed by full-payment month and client is implemented locally on Performance for each dashboard currency, using the same 90-day window. Finance DSO remains open. |
 | #12 aging summary | Added the requested AR Focus table for 1–30, 31–60 and 61+ days, with counts and overdue outstanding in the selected currency. |
 | #13 overdue clients | Amounts already display. Added shares of the full selected-currency overdue total. |
 | #14 status chart | Confirmed the chart uses full invoice values. Labeled the chart and series accordingly, and included overdue part-paid invoices in the overdue group. |
