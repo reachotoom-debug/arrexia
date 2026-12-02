@@ -17,14 +17,6 @@ interface BrandingInvoiceSettingsFormProps {
   settings: WorkspaceSettings;
 }
 
-const allowedCurrencies = ["USD", "EUR", "GBP", "JOD", "AED", "SAR", "EGP"] as const;
-type AllowedCurrency = (typeof allowedCurrencies)[number];
-
-function toAllowedCurrency(v: string | null | undefined): AllowedCurrency | undefined {
-  if (!v || typeof v !== "string") return undefined;
-  return allowedCurrencies.includes(v as AllowedCurrency) ? (v as AllowedCurrency) : undefined;
-}
-
 const CURRENCIES = [
   { value: "USD", label: "USD - US Dollar" },
   { value: "EUR", label: "EUR - Euro" },
@@ -33,6 +25,7 @@ const CURRENCIES = [
   { value: "AED", label: "AED - UAE Dirham" },
   { value: "SAR", label: "SAR - Saudi Riyal" },
   { value: "EGP", label: "EGP - Egyptian Pound" },
+  { value: "NGN", label: "NGN - Nigerian Naira" },
 ];
 
 type BrandTab = "invoice" | "payments" | "thankyou";
@@ -44,6 +37,10 @@ export function BrandingInvoiceSettingsForm({
   const router = useRouter();
   const { toast } = useToast();
   const [tab, setTab] = useState<BrandTab>("invoice");
+  const savedCurrency = settings.payments.defaultCurrency;
+  const currencyOptions = CURRENCIES.some(({ value }) => value === savedCurrency)
+    ? CURRENCIES
+    : [...CURRENCIES, { value: savedCurrency, label: `${savedCurrency} (saved)` }];
 
   const {
     register,
@@ -55,7 +52,7 @@ export function BrandingInvoiceSettingsForm({
     shouldUnregister: false,
     resolver: zodResolver(paymentSettingsSchema) as any,
     defaultValues: {
-      defaultCurrency: toAllowedCurrency(settings.payments.defaultCurrency) ?? "USD",
+      defaultCurrency: savedCurrency,
 
       workspaceDisplayName: settings.branding.businessName || "",
       brandingBusinessLegalName: settings.branding.businessLegalName || "",
@@ -151,7 +148,7 @@ export function BrandingInvoiceSettingsForm({
                 {...register("defaultCurrency")}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
               >
-                {CURRENCIES.map((currency) => (
+                {currencyOptions.map((currency) => (
                   <option key={currency.value} value={currency.value}>
                     {currency.label}
                   </option>
@@ -261,12 +258,20 @@ export function BrandingInvoiceSettingsForm({
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">IBAN</label>
+              <label htmlFor="payment-bank-iban" className="mb-1 block text-sm font-medium text-slate-700">IBAN</label>
               <input
+                id="payment-bank-iban"
                 type="text"
                 {...register("paymentBankIban")}
+                aria-invalid={!!errors.paymentBankIban}
+                aria-describedby={errors.paymentBankIban ? "payment-bank-iban-error" : undefined}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
               />
+              {errors.paymentBankIban && (
+                <p id="payment-bank-iban-error" role="alert" className="mt-1 text-xs text-red-600">
+                  {errors.paymentBankIban.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">PayPal handle/email</label>

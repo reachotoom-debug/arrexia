@@ -13,6 +13,7 @@ import {
 } from "@/lib/invoices/schema";
 import { computeInvoiceTotals } from "@/lib/invoices/totals";
 import { formatCurrency } from "@/lib/format/currency";
+import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 import { calculateDueDate } from "@/lib/invoices/paymentTerms";
 
 interface InvoiceFormProps {
@@ -126,6 +127,7 @@ export function InvoiceForm({
 
   // Watch for changes to issue date, payment terms, and payment terms days
   const issueDate = watch("issueDate");
+  const dueDate = watch("dueDate");
   const paymentTerms = watch("paymentTerms");
   const paymentTermsDays = watch("paymentTermsDays");
 
@@ -331,6 +333,7 @@ export function InvoiceForm({
               <input
                 type="date"
                 {...register("issueDate")}
+                aria-describedby="invoice-issue-date-text"
                 disabled={isArchived}
                 onChange={(e) => {
                   register("issueDate").onChange(e);
@@ -340,6 +343,9 @@ export function InvoiceForm({
                   isArchived ? "bg-slate-50 text-slate-500 cursor-not-allowed" : ""
                 }`}
               />
+              <p id="invoice-issue-date-text" className="mt-1 text-xs text-slate-600">
+                {issueDate && <time dateTime={issueDate}>{formatDateOnlyField(issueDate)}</time>}
+              </p>
               {errors.issueDate && (
                 <p className="mt-1 text-xs text-red-600">
                   {errors.issueDate.message}
@@ -353,12 +359,16 @@ export function InvoiceForm({
               <input
                 type="date"
                 {...register("dueDate")}
+                aria-describedby="invoice-due-date-text"
                 disabled={isArchived}
                 onChange={handleDueDateChange}
                 className={`mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm ${
                   isArchived ? "bg-slate-50 text-slate-500 cursor-not-allowed" : ""
                 }`}
               />
+              <p id="invoice-due-date-text" className="mt-1 text-xs text-slate-600">
+                {dueDate && <time dateTime={dueDate}>{formatDateOnlyField(dueDate)}</time>}
+              </p>
               {errors.dueDate && (
                 <p className="mt-1 text-xs text-red-600">
                   {errors.dueDate.message}

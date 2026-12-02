@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { isValidTimeZone } from "@/lib/datetime/formatDateTime";
+import { hasValidIbanChecksum } from "@/lib/settings/iban";
 
 // Workspace Profile Schema
 export const workspaceProfileSchema = z.object({
@@ -22,8 +24,9 @@ export const workspaceProfileSchema = z.object({
   city: z.string().max(100, "City must be at most 100 characters").optional().or(z.literal("")),
   state: z.string().max(100, "State must be at most 100 characters").optional().or(z.literal("")),
   postalCode: z.string().max(20, "Postal code must be at most 20 characters").optional().or(z.literal("")),
-  // Workspace timezone (IANA). Prefer values from TIMEZONE_OPTIONS, but allow any string.
-  timezone: z.string().max(100, "Timezone must be at most 100 characters").optional().or(z.literal("")).transform((v) => (v ? v : null)),
+  timezone: z.string().trim().max(100, "Timezone must be at most 100 characters")
+    .refine((v) => !v || isValidTimeZone(v), "Enter a valid timezone")
+    .optional().transform((v) => v || null),
 });
 
 export type WorkspaceProfileFormValues = z.infer<typeof workspaceProfileSchema>;
@@ -95,8 +98,7 @@ export type ReminderChannel = "email" | "whatsapp";
 
 export type ReminderSettingsFormValues = z.infer<typeof reminderSettingsSchema>;
 
-// Supported currency codes for workspace default currency
-const CURRENCY_CODES = ["USD", "EUR", "GBP", "JOD", "AED", "SAR", "EGP"] as const;
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
 
 // Helper for optional text fields: accepts string, "", undefined, or null; outputs null for empty/falsy
 const optionalTextField = (maxLen: number, errorMsg: string) =>
@@ -104,7 +106,9 @@ const optionalTextField = (maxLen: number, errorMsg: string) =>
 
 // Payments Schema
 export const paymentSettingsSchema = z.object({
-  defaultCurrency: z.enum(CURRENCY_CODES, { message: "Invalid currency code" }),
+  defaultCurrency: z.string().trim().toUpperCase().refine((code) =>
+    CURRENCY_CODES.has(code), "Select a valid currency"
+  ),
   // Global payment terms are intentionally hidden in Settings (per-client/per-invoice terms are primary).
   // Keep DB column for compatibility, but do not require it in this form.
   defaultPaymentTermsDays: z.coerce.number().int().min(0, "Days must be non-negative").max(365, "Days must be at most 365").optional(),
@@ -132,7 +136,8 @@ export const paymentSettingsSchema = z.object({
   paymentBankAccountName: optionalTextField(120, "Account name must be at most 120 characters"),
   paymentBankAccountNumber: optionalTextField(120, "Account number must be at most 120 characters"),
   paymentBankSwift: optionalTextField(50, "SWIFT must be at most 50 characters"),
-  paymentBankIban: optionalTextField(60, "IBAN must be at most 60 characters"),
+  paymentBankIban: optionalTextField(60, "IBAN must be at most 60 characters")
+    .refine((value) => value === null || hasValidIbanChecksum(value), "Check the IBAN format and check digits"),
   paymentPaypalHandle: optionalTextField(200, "PayPal handle must be at most 200 characters"),
   paymentStripeDescriptor: optionalTextField(200, "Stripe descriptor must be at most 200 characters"),
   paymentOtherInstructions: optionalTextField(2000, "Instructions must be at most 2000 characters"),

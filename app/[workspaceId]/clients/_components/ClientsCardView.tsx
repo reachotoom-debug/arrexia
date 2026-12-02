@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatClientCurrencyAmounts } from "@/lib/clients/currencyPresentation";
-import { getClientPhone, getClientWhatsApp } from "@/lib/clients/clientContact";
+import { formatClientContactForDisplay, getClientPhone, getClientWhatsApp } from "@/lib/clients/clientContact";
 import { buildClientCardContactLines } from "@/lib/clients/clientCardPresentation";
 import { resolveClientStatus } from "@/lib/clients/state";
 import { Eye, Pencil } from "lucide-react";
@@ -86,16 +86,11 @@ export function ClientsCardView({
             ? `/${workspaceId}/clients/${client.id}/edit?returnTo=${encodeURIComponent(returnToUrl)}`
             : `/${workspaceId}/clients/${client.id}/edit`;
 
-          const amountColor =
-            outstanding > 0
-              ? "text-red-600"
-              : outstanding < 0
-                ? "text-emerald-600"
-                : "text-slate-900";
+          const amountColor = outstanding < 0 ? "text-emerald-600" : "text-slate-900";
 
           const contactLines = buildClientCardContactLines({
-            phone: getClientPhone(client),
-            whatsapp: getClientWhatsApp(client),
+            phone: formatClientContactForDisplay(getClientPhone(client), client.country),
+            whatsapp: formatClientContactForDisplay(getClientWhatsApp(client), client.country),
             paymentTerms: client.payment_terms,
             country: client.country,
           });
@@ -179,17 +174,9 @@ export function ClientsCardView({
                 }
               >
                 <div className="border-t border-slate-100 pt-2">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={isOverdue}
-                      disabled
-                      aria-readonly="true"
-                      readOnly
-                      className="h-4 w-4 cursor-not-allowed opacity-60"
-                    />
-                    <span className="text-sm text-slate-600">Overdue</span>
-                  </div>
+                  <span className={isOverdue ? "text-sm font-medium text-red-700" : "text-sm text-slate-600"}>
+                    {isOverdue ? "Overdue" : "No overdue invoices"}
+                  </span>
                 </div>
               </EntityCard>
             </Link>

@@ -1047,7 +1047,7 @@ export async function updatePaymentSettingsAction(formData: FormData) {
   }
 
   const input = {
-    defaultCurrency: (formData.get("default_currency") as string) || "USD",
+    defaultCurrency: formData.get("default_currency"),
   };
 
   const result = await savePaymentSettings(workspaceId, input);

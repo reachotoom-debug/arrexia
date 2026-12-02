@@ -2,12 +2,21 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  formatClientContactForDisplay,
   getClientPhone,
   getClientWhatsApp,
   resolveClientWhatsAppPhone,
 } from "@/lib/clients/clientContact";
 
 describe("clientContact V1 contract", () => {
+  it("restores a matching international prefix on display without changing the action destination", () => {
+    assert.equal(formatClientContactForDisplay("447700900102", "United Kingdom"), "+447700900102");
+    assert.equal(formatClientContactForDisplay("14165550106", "CA"), "+14165550106");
+    assert.equal(formatClientContactForDisplay("+234 803 123 4567", "NG"), "+2348031234567");
+    assert.equal(formatClientContactForDisplay("447700900102", null), "447700900102");
+    assert.equal(formatClientContactForDisplay("07700900102", "GB"), "07700900102");
+    assert.equal(resolveClientWhatsAppPhone("447700900102"), "447700900102");
+  });
   it("A — phone only: display phone, WhatsApp action disabled", () => {
     const client = { whatsapp: "49301234567", whatsapp_phone: null };
     assert.equal(getClientPhone(client), "49301234567");

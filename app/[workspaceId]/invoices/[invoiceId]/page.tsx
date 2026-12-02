@@ -13,7 +13,7 @@ import { DownloadInvoicePdfButton } from "./_components/DownloadInvoicePdfButton
 import { ArchivedBanner } from "@/components/ui/archived-banner";
 import { InvoiceArchiveButton } from "./_components/InvoiceArchiveButton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { getClientPhone, getClientWhatsApp } from "@/lib/clients/clientContact";
+import { formatClientContactForDisplay, getClientPhone, getClientWhatsApp } from "@/lib/clients/clientContact";
 import { buildInvoiceBranding } from "../_utils/branding";
 import { getInvoiceSenderDisplay } from "../_utils/invoiceSenderDisplay";
 import { coerceMoney } from "../_utils/invoiceMoney";
@@ -193,8 +193,8 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
   const billToEmail = client?.email ?? null;
   const billToCompany = client?.company ?? null;
   const billToCountry = client?.country ?? null;
-  const billToPhone = getClientPhone(client);
-  const billToWhatsApp = getClientWhatsApp(client);
+  const billToPhone = formatClientContactForDisplay(getClientPhone(client), client?.country);
+  const billToWhatsApp = formatClientContactForDisplay(getClientWhatsApp(client), client?.country);
 
   // Use invoice.currency with settings fallback for all monetary displays
   const currency = invoice.currency || settings?.default_currency || "USD";
@@ -289,9 +289,9 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
   // Timeline events
   const timelineEvents = [
     {
-      event: "Invoice created",
+      event: "Invoice recorded",
       date: invoice.created_at,
-      description: `Invoice ${invoice.invoice_number} was created`,
+      description: "Invoice record added to Arrexia",
     },
     ...(invoice.updated_at && invoice.updated_at !== invoice.created_at
       ? [
@@ -302,15 +302,11 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
           },
         ]
       : []),
-    ...(invoice.status === "sent"
-      ? [
-          {
-            event: "Invoice sent",
-            date: invoice.updated_at || invoice.created_at,
-            description: "Invoice was marked as sent",
-          },
-        ]
-      : []),
+    ...deliveryHistory.filter((log) => log.status === "sent").map((log) => ({
+      event: "Invoice delivery logged",
+      date: log.created_at,
+      description: "Arrexia recorded a successful invoice send",
+    })),
     ...paymentList.map((payment) => ({
       event: "Payment recorded",
       date: payment.created_at,

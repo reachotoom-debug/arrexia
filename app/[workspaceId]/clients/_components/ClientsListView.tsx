@@ -219,7 +219,6 @@ export function ClientsListView({
                   archived_at: client.archived_at,
                   is_active: client.is_active,
                 });
-                const outstanding = client.outstanding ?? 0;
                 const isOverdue = client.is_overdue ?? client.hasOverdueInvoices ?? false;
                 
                 const emailLine = client.email?.trim() || null;
@@ -262,11 +261,7 @@ export function ClientsListView({
                     {/* Outstanding */}
                     <td className={TABLE_TD_RIGHT}>
                       <div
-                        className={`text-base font-semibold tabular-nums ${
-                          outstanding > 0
-                            ? "text-red-600"
-                            : "text-slate-700"
-                        }`}
+                        className="text-base font-semibold tabular-nums text-slate-700"
                       >
                         {formatClientCurrencyAmounts(client.outstandingByCurrency ?? {})}
                       </div>
@@ -274,14 +269,9 @@ export function ClientsListView({
                     
                     {/* Overdue */}
                     <td className={`hidden lg:table-cell ${TABLE_TD} text-center`} onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={isOverdue}
-                        disabled
-                        aria-readonly="true"
-                        className="h-4 w-4 cursor-not-allowed opacity-60"
-                        readOnly
-                      />
+                      <span className={isOverdue ? "text-xs font-medium text-red-700" : "text-xs text-slate-600"}>
+                        {isOverdue ? "Overdue" : "No overdue invoices"}
+                      </span>
                     </td>
                     
                     {/* Status */}
