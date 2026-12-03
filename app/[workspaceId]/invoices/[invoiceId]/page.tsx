@@ -9,6 +9,8 @@ import { formatPaymentTermsLabel } from "@/lib/invoices/paymentTerms";
 import { SendInvoiceButton } from "./_components/SendInvoiceButton";
 import { PrivateCollectionPanel } from "./_components/PrivateCollectionPanel";
 import { PaymentCommitmentPanel } from "./_components/PaymentCommitmentPanel";
+import { EstimatedPaymentDate } from "@/components/collections/PaymentProjectionDisplays";
+import { loadInvoicePaymentEstimate } from "@/lib/dashboard/loadPaymentProjection";
 import { readCommitmentHistory, readCommitmentSummaries } from "@/lib/collections/paymentCommitments";
 import { getCollectionHoldStatus } from "@/lib/collections/holdStatus";
 import { DownloadInvoicePdfButton } from "./_components/DownloadInvoicePdfButton";
@@ -344,8 +346,9 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
   const cursor = (await searchParams)?.commitmentBefore;
   const before = typeof cursor === "string" && /^[1-9]\d{0,9}$/.test(cursor) && Number(cursor) <= 2147483647
     ? Number(cursor) : null;
-  const [collectionHold, privateCollection, commitments, commitmentHistory] = await Promise.all([
-    getCollectionHoldStatus(supabase, workspaceId, invoice.id),
+  const holdRead = getCollectionHoldStatus(supabase, workspaceId, invoice.id);
+  const [collectionHold, privateCollection, commitments, commitmentHistory, paymentEstimate] = await Promise.all([
+    holdRead,
     canManageCollection
       ? supabase.rpc("manage_invoice_collection", {
           p_workspace_id: workspaceId,
@@ -355,6 +358,12 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
       : null,
     readCommitmentSummaries(supabase, workspaceId, [invoice.id]),
     canManageCollection ? readCommitmentHistory(supabase, workspaceId, invoice.id, before) : null,
+    holdRead.then(hold => hold === "clear" && invoiceView ? loadInvoicePaymentEstimate(supabase, {
+      id: invoice.id, workspaceId, clientId: invoice.client_id, currency: invoice.currency,
+      issueDate: invoice.issue_date, dueDate: invoice.due_date, totalAmount: invoice.amount,
+      outstanding: invoiceView.outstanding, baseStatus: invoiceView.base_status,
+      archivedAt: invoice.archived_at, clientIsActive: client?.is_active, clientArchivedAt: client?.archived_at,
+    }, workspaceToday) : null),
   ]);
   const commitmentCurrency = invoice.currency?.trim().toUpperCase() ?? "";
   const commitmentPaymentOptions = canManageCollection ? paymentList.flatMap(payment => {
@@ -536,9 +545,10 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
               <dd>{formatInvoiceDate(invoice.issue_date)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">Due Date</dt>
+              <dt className="text-slate-500">Contractual due date</dt>
               <dd>{formatInvoiceDate(invoice.due_date)}</dd>
             </div>
+            <EstimatedPaymentDate estimate={paymentEstimate} />
             <div className="flex justify-between items-center">
               <dt className="text-slate-500">Status</dt>
               <dd>

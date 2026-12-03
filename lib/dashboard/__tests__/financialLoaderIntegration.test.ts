@@ -181,6 +181,9 @@ it("Performance groups full settlements by workspace month, client and selected 
   ] });
   try {
     const speed = (await getDashboardData("w", "USD")).ownerOverview.paymentSpeed;
+    const withProjection = (await getDashboardData("w", "USD", { includePaymentProjection: true })).ownerOverview;
+    assert.equal(withProjection.paymentProjection?.state, "ready");
+    assert.deepEqual(withProjection.paymentSpeed, speed);
     assert.equal(speed.windowEnd, "2026-10-01");
     assert.deepEqual(speed.monthly.filter(row => row.count > 0), [
       { key: "2026-09", label: "2026-09", count: 1, daysToPay: 24, daysRelativeToDue: 5 },

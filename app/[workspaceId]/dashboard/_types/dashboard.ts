@@ -3,6 +3,7 @@
  */
 
 import type { buildObservedPaymentSpeed } from "../_utils/dashboardOverviewMetrics";
+import type { WeeklyProjection } from "@/lib/dashboard/paymentProjection";
 
 export interface DashboardSummary {
   totalInvoiced12m: number;
@@ -76,6 +77,7 @@ export interface ArFocusData {
 
 export interface OwnerOverviewData {
   paymentSpeed: ReturnType<typeof buildObservedPaymentSpeed>;
+  paymentProjection?: WeeklyProjection;
   last30: {
     totalInvoiced: number;
     totalCollected: number;

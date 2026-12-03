@@ -57,7 +57,9 @@ export default async function DashboardPage({
     Promise.all(currencies.map(async currency => ({
       currency,
       dashboardSummary: await getDashboardSummary(workspaceId, currency),
-      dashboardData: isOverview ? null : await getDashboardData(workspaceId, currency),
+      dashboardData: isOverview ? null : await getDashboardData(workspaceId, currency, {
+        includePaymentProjection: view === "owner-overview",
+      }),
     }))),
     isOverview ? getEligibleReminders(workspaceId) : Promise.resolve([]),
   ]);

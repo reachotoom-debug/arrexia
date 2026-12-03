@@ -3,6 +3,7 @@ import { readAllPages } from "@/lib/db/readAllPages";
 import { compareCollectionPriority } from "@/lib/collections/priority";
 import { buildPaymentMonthlySeries, formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
 import { loadObservedPaymentRows } from "@/lib/dashboard/observedPaymentLoader";
+import { loadWeeklyPaymentProjection, projectionInvoice } from "@/lib/dashboard/loadPaymentProjection";
 import { addCalendarDays, getWorkspaceCalendarDateNow, resolveWorkspaceEvaluationDate } from "@/lib/datetime/workspaceCalendar";
 /**
  * Server-side dashboard data loader - Dashboard v3
@@ -108,6 +109,7 @@ function formatPercent(value: number): string {
 export async function getDashboardData(
   workspaceId: string,
   scopeCurrency?: string,
+  options?: { includePaymentProjection?: boolean },
 ): Promise<DashboardData> {
   const supabase = await supabaseServer();
 
@@ -782,6 +784,9 @@ export async function getDashboardData(
 
   const ownerOverview: OwnerOverviewData = {
     paymentSpeed: buildObservedPaymentSpeed(ledgerInvoices, settlements, workspaceCurrency, businessDate),
+    paymentProjection: options?.includePaymentProjection ? await loadWeeklyPaymentProjection(
+      supabase, workspaceId, workspaceCurrency, businessDate, invoicesRaw.map(projectionInvoice), paymentRows,
+    ) : undefined,
     last30: {
       totalInvoiced: totalInvoiced30,
       totalCollected: totalCollected30,

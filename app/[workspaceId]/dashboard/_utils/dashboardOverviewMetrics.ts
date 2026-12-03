@@ -64,10 +64,10 @@ export function getPaymentObservationWindow(windowEnd: string) {
 export function getObservedSettlements(
   invoices: ReadonlyArray<SettlementInvoice>,
   payments: ReadonlyArray<PaymentRowForDashboard & { invoice_id: string | null }>,
-  businessDate: string
+  businessDate: string,
+  windowStart = getPaymentObservationWindow(businessDate).windowStart,
 ): Map<string, { paymentDate: string; daysToPay: number }> {
   const observations = new Map<string, { paymentDate: string; daysToPay: number }>();
-  const { windowStart } = getPaymentObservationWindow(businessDate);
   if (!windowStart) return observations;
   const settled = new Map(invoices.filter((invoice) =>
     invoice.totalAmount > 0 && invoice.outstanding <= 0 && invoice.issueDate

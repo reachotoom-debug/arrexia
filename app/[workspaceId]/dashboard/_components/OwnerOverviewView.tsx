@@ -3,6 +3,7 @@ import { RevenueOverviewChart } from "@/components/dashboard/RevenueOverviewChar
 import { StatusFunnelChart } from "@/components/dashboard/StatusFunnelChart";
 import { ChartEmptyState } from "./ChartEmptyState";
 import { ObservedPaymentSpeedTable, PaymentObservationPeriod } from "./ObservedPaymentSpeed";
+import { WeeklyProjectedReceipts } from "@/components/collections/PaymentProjectionDisplays";
 import type { DashboardData } from "../_types/dashboard";
 
 interface OwnerOverviewViewProps {
@@ -86,6 +87,9 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
         <h3 className="mt-4 text-sm font-medium text-slate-700">By client</h3>
         <ObservedPaymentSpeedTable group="Client" rows={paymentSpeed.clients} />
       </section>
+      {data.ownerOverview.paymentProjection && (
+        <WeeklyProjectedReceipts projection={data.ownerOverview.paymentProjection} currency={paymentSpeed.summary.label} />
+      )}
     </div>
   );
 }
