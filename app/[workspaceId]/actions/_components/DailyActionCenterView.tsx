@@ -38,6 +38,8 @@ import {
   TABLE_TH_RIGHT,
 } from "@/components/table/tableShell";
 import { CollectionActionCell } from "./CollectionActionCell";
+import { PaymentCommitmentSummary } from "@/components/collections/PaymentCommitmentSummary";
+import type { CommitmentSummary } from "@/lib/collections/paymentCommitments";
 import { collectionHoldLabel, type CollectionHoldStatus } from "@/lib/collections/holdStatus";
 import type {
   ActionReason,
@@ -50,6 +52,7 @@ type DailyActionCenterViewProps = {
   canApproveFinalNotice?: boolean;
   data: DailyActionCenterData;
   holds: Record<string, CollectionHoldStatus>;
+  commitments?: Record<string, CommitmentSummary>;
   greeting: string;
   pagination: DailyActionCenterPagination;
   queryParams?: Record<string, string | string[] | undefined>;
@@ -151,6 +154,7 @@ export function DailyActionCenterView({
   canApproveFinalNotice,
   data,
   holds,
+  commitments,
   greeting,
   pagination,
   queryParams,
@@ -348,6 +352,11 @@ export function DailyActionCenterView({
                       >
                         {item.invoiceNumber ?? item.id.slice(0, 8)}
                       </Link>
+                      {commitments?.[item.id] && commitments[item.id].state !== "none" && (
+                        <div className="mt-1 max-w-52 text-xs text-slate-600">
+                          <PaymentCommitmentSummary commitment={commitments[item.id]} />
+                        </div>
+                      )}
                     </td>
                     <td className={`${TABLE_TD} py-2.5`}>
                       <div className="flex flex-wrap gap-1 max-w-[14rem]">

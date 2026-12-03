@@ -8,6 +8,8 @@ import { formatCurrency } from "@/lib/format/currency";
 import { formatPaymentTermsLabel } from "@/lib/invoices/paymentTerms";
 import { SendInvoiceButton } from "./_components/SendInvoiceButton";
 import { PrivateCollectionPanel } from "./_components/PrivateCollectionPanel";
+import { PaymentCommitmentPanel } from "./_components/PaymentCommitmentPanel";
+import { readCommitmentHistory, readCommitmentSummaries } from "@/lib/collections/paymentCommitments";
 import { getCollectionHoldStatus } from "@/lib/collections/holdStatus";
 import { DownloadInvoicePdfButton } from "./_components/DownloadInvoicePdfButton";
 import { ArchivedBanner } from "@/components/ui/archived-banner";
@@ -32,13 +34,14 @@ import { buildInvoicePdfApiPath } from "@/lib/invoices/invoice-pdf-route";
 
 interface InvoicePageProps {
   params: Promise<{ workspaceId: string; invoiceId: string }>;
+  searchParams?: Promise<{ commitmentBefore?: string | string[] }>;
 }
 
 // Helper to detect if a string is a UUID
 const isUuid = (value: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-export default async function InvoicePage({ params }: InvoicePageProps) {
+export default async function InvoicePage({ params, searchParams }: InvoicePageProps) {
   noStore();
   const perf = createRoutePerf("invoice-detail");
   const { workspaceId, invoiceId } = await params;
@@ -150,7 +153,7 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
         supabase
           .from("payments")
           .select(
-            "id, payment_date, amount, currency, method, status, transaction_id, notes, payment_provider, created_at, archived_at"
+            "id, payment_date, amount, net_amount, currency, method, status, transaction_id, notes, payment_provider, created_at, archived_at"
           )
           .eq("invoice_id", invoice.id)
           .is("archived_at", null)
@@ -169,7 +172,7 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
       perfTime("invoice-detail", "invoicesView", async () =>
         supabase
           .from("invoices_view")
-          .select("paid, outstanding, client_name, display_status, is_overdue, overdue_days")
+          .select("paid, outstanding, client_name, base_status, display_status, is_overdue, overdue_days")
           .eq("id", invoice.id)
           .maybeSingle()
       ),
@@ -338,7 +341,10 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
   });
 
   const canManageCollection = membership.role === "owner" || membership.role === "admin";
-  const [collectionHold, privateCollection] = await Promise.all([
+  const cursor = (await searchParams)?.commitmentBefore;
+  const before = typeof cursor === "string" && /^[1-9]\d{0,9}$/.test(cursor) && Number(cursor) <= 2147483647
+    ? Number(cursor) : null;
+  const [collectionHold, privateCollection, commitments, commitmentHistory] = await Promise.all([
     getCollectionHoldStatus(supabase, workspaceId, invoice.id),
     canManageCollection
       ? supabase.rpc("manage_invoice_collection", {
@@ -347,7 +353,19 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
           p_operation: "read",
         })
       : null,
+    readCommitmentSummaries(supabase, workspaceId, [invoice.id]),
+    canManageCollection ? readCommitmentHistory(supabase, workspaceId, invoice.id, before) : null,
   ]);
+  const commitmentCurrency = invoice.currency?.trim().toUpperCase() ?? "";
+  const commitmentPaymentOptions = canManageCollection ? paymentList.flatMap(payment => {
+    const amount = payment.net_amount ?? payment.amount;
+    if (!payment.payment_date || !payment.created_at || Number(amount) <= 0 ||
+      payment.currency?.trim().toUpperCase() !== commitmentCurrency ||
+      !["completed", "paid", ""].includes(payment.status?.trim().toLowerCase() ?? "")) return [];
+    return [{ id: payment.id, date: payment.payment_date, amount: String(amount) }];
+  }) : [];
+  const canSetCommitmentTerms = !isArchived && /^[A-Z]{3}$/.test(commitmentCurrency)
+    && !!invoiceView?.base_status && !["draft", "void"].includes(invoiceView.base_status) && outstanding > 0;
 
   return (
     <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6">
@@ -861,6 +879,41 @@ export default async function InvoicePage({ params }: InvoicePageProps) {
           </div>
         </div>
       </div>
+      <PaymentCommitmentPanel
+        workspaceId={workspaceId}
+        invoiceId={invoice.id}
+        commitment={commitments[invoice.id] ?? { state: "unavailable" }}
+        canManage={canManageCollection}
+        canSetTerms={canSetCommitmentTerms}
+        currency={commitmentCurrency}
+        payments={commitmentPaymentOptions}
+      />
+      {canManageCollection && (
+        <details open={before !== null ? true : undefined} id="commitment-history"
+          className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          <summary className="cursor-pointer font-semibold">Customer commitment history</summary>
+          {!commitmentHistory ? <p className="mt-2">Commitment history unavailable.</p> : (
+            <>
+              {commitmentHistory.events.length === 0 && <p className="mt-2">No commitment events.</p>}
+              <ol className="mt-2 space-y-2">
+                {commitmentHistory.events.map(event => (
+                  <li key={event.sequence} className="break-words rounded border border-slate-200 p-2">
+                    <div className="font-medium">
+                      {{record: "Recorded", amend: "Amended", cancel: "Canceled", attribute: "Payment linked", fulfill: "Fulfillment recorded"}[event.operation]}
+                      {" · "}Terms {event.termsVersion}{" · "}{event.currency} {event.amount} by {formatDateOnlyField(event.date)}
+                    </div>
+                    <div>{formatWorkspaceDisplayDateTime(event.occurredAt, workspaceTimeZone)} · Actor {event.actorId}</div>
+                    {event.paymentId && <div>Payment {event.paymentId} · {event.currency} {event.attributed} attributed on payment date {formatDateOnlyField(event.paymentDate)}</div>}
+                    {event.reason && <p className="whitespace-pre-wrap">{event.reason}</p>}
+                  </li>
+                ))}
+              </ol>
+              {before !== null && <Link className="mr-4 text-blue-700 underline" href="?commitmentBefore=#commitment-history">Latest events</Link>}
+              {commitmentHistory.next !== null && <Link className="text-blue-700 underline" href={`?commitmentBefore=${commitmentHistory.next}#commitment-history`}>Older events</Link>}
+            </>
+          )}
+        </details>
+      )}
       {canManageCollection && (
         <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <summary className="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
