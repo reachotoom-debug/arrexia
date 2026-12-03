@@ -6,9 +6,10 @@ type Supabase = Awaited<ReturnType<typeof supabaseServer>>;
 export async function loadObservedPaymentRows(
   supabase: Supabase,
   workspaceId: string,
-  invoiceIds?: readonly string[]
+  invoiceIds?: readonly string[],
+  readPages = readAllPages,
 ) {
-  const readBatch = (ids?: readonly string[]) => readAllPages((from, to) => {
+  const readBatch = (ids?: readonly string[]) => readPages((from, to) => {
     const query = supabase.from("payments_view")
       .select("invoice_id, amount, net_amount, payment_date, created_at, status, currency")
       .eq("workspace_id", workspaceId).is("archived_at", null);

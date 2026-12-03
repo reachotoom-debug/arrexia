@@ -4,13 +4,16 @@ import { z } from "zod";
 import { requireWorkspace } from "@/lib/auth/server";
 import { generateCollectionMessage } from "@/lib/ai/generateCollectionMessage";
 import { loadAuthoritativeCollectionContext } from "@/lib/ai/loadAuthoritativeCollectionContext";
-import { COLLECTION_MESSAGE_TONES } from "@/lib/ai/types";
+import { COLLECTION_MESSAGE_TONES, type GenerateCollectionMessageResult } from "@/lib/ai/types";
 import {
   addApprovedFinalNoticeLines,
   approvedFinalNoticeSchema,
+  canApproveFinalNotice,
   checkFinalNoticeInputAccess,
   isRequestedPaymentDateCurrent,
 } from "@/lib/ai/finalNoticeInputs";
+import { approvedDisputeSchema, assembleApprovedDispute } from "@/lib/ai/approvedDispute";
+import { loadCustomerPaymentHistory } from "@/lib/dashboard/loadCustomerPaymentHistory";
 import { COLLECTION_MESSAGE_MAX_LENGTH } from "@/lib/ai/validateCollectionMessageOutput";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
@@ -28,6 +31,7 @@ const GenerateCollectionMessageInputSchema = z.object({
   invoiceId: z.string().uuid(),
   tone: z.enum(COLLECTION_MESSAGE_TONES),
   approvedFinalNotice: approvedFinalNoticeSchema.optional(),
+  approvedDispute: approvedDisputeSchema.optional(),
 });
 
 export type GenerateCollectionMessageActionInput = z.infer<
@@ -46,9 +50,16 @@ export async function generateCollectionMessageAction(
     };
   }
 
-  const { workspaceId, invoiceId, tone, approvedFinalNotice } = parsed.data;
+  const { workspaceId, invoiceId, tone, approvedFinalNotice, approvedDispute } = parsed.data;
 
   const { membership } = await requireWorkspace(workspaceId);
+  if (approvedDispute && !canApproveFinalNotice(membership.role)) {
+    return {
+      ok: false as const,
+      code: "forbidden" as const,
+      userMessage: "Only workspace owners and admins can approve dispute context.",
+    };
+  }
   const accessError = checkFinalNoticeInputAccess(tone, approvedFinalNotice, membership.role);
   if (accessError) {
     return {
@@ -126,6 +137,11 @@ export async function generateCollectionMessageAction(
     };
   }
 
+  const paymentHistory = await loadCustomerPaymentHistory(supabase, {
+    workspaceId,
+    ...contextResult.customer,
+    businessDate: contextResult.evaluationDate,
+  });
   const publicInvoiceUrl = await ensurePublicInvoiceUrl({ workspaceId, invoiceId });
   const currentHold = await getCollectionHoldStatus(supabase, workspaceId, invoiceId);
   if (currentHold !== "clear") {
@@ -144,12 +160,25 @@ export async function generateCollectionMessageAction(
     tone,
     publicInvoiceUrl,
   });
-  let result = generated;
-  if (generated.ok && approvedFinalNotice) {
-    const message = addApprovedFinalNoticeLines(generated.message, approvedFinalNotice);
-    result = message.length <= COLLECTION_MESSAGE_MAX_LENGTH
-      ? { ok: true, message }
-      : { ok: false, code: "unsafe_output", userMessage: "The draft is too long with the approved inputs. Please regenerate." };
+  let result: GenerateCollectionMessageResult |
+    { ok: false; code: "collection_hold"; userMessage: string } = generated;
+  if (generated.ok) {
+    const finalNotice = addApprovedFinalNoticeLines(generated.message, approvedFinalNotice);
+    const message = assembleApprovedDispute(finalNotice, approvedDispute);
+    if (!message || message.length > COLLECTION_MESSAGE_MAX_LENGTH) {
+      result = { ok: false, code: "unsafe_output", userMessage: "The draft could not be assembled safely. Please regenerate." };
+    } else {
+      const finalHold = await getCollectionHoldStatus(supabase, workspaceId, invoiceId);
+      if (finalHold !== "clear") {
+        result = {
+          ok: false,
+          code: "collection_hold",
+          userMessage: finalHold === "held" ? collectionHoldMessage : collectionHoldUnavailableMessage,
+        };
+      } else {
+        result = { ok: true, message };
+      }
+    }
   }
 
   if (!result.ok && aiReservation) {
@@ -165,5 +194,5 @@ export async function generateCollectionMessageAction(
     await finalizeTrialUsageReservation(workspaceId, aiReservation.reservationId);
   }
 
-  return result;
+  return result.ok ? { ...result, paymentHistory } : result;
 }

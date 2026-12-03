@@ -13,7 +13,7 @@ import type { CollectionMessageFacts } from "./types";
 type SupabaseClient = Awaited<ReturnType<typeof supabaseServer>>;
 
 export type LoadAuthoritativeCollectionContextResult =
-  | { ok: true; facts: CollectionMessageFacts; evaluationDate: string }
+  | { ok: true; facts: CollectionMessageFacts; evaluationDate: string; customer: { clientId: string | null; currency: string | null } }
   | {
       ok: false;
       code: "not_found" | "forbidden" | "ineligible" | "paid";
@@ -32,6 +32,7 @@ export async function loadAuthoritativeCollectionContext(params: {
       `
         id,
         workspace_id,
+        client_id,
         client_name,
         invoice_number,
         outstanding,
@@ -100,5 +101,5 @@ export async function loadAuthoritativeCollectionContext(params: {
     }
   }
 
-  return { ok: true, facts, evaluationDate };
+  return { ok: true, facts, evaluationDate, customer: { clientId: invoice.client_id, currency: invoice.currency } };
 }

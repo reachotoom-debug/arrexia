@@ -61,7 +61,22 @@ export function buildSettlementSamples(
   const byClient = new Map<string, number[]>();
   const sample = { workspaceId, currency, start, end: businessDate, byClient };
   if (!start) return sample;
+  const observed = getQualifyingSettlementObservations(invoices, payments, workspaceId, currency, businessDate, start);
+  for (const { invoice, paymentDate } of observed) {
+    const days = differenceCalendarDays(paymentDate, invoice.dueDate!);
+    if (days === null || !invoice.clientId) continue;
+    const values = byClient.get(invoice.clientId) ?? [];
+    values.push(days);
+    byClient.set(invoice.clientId, values);
+  }
+  for (const values of byClient.values()) values.sort((a, b) => a - b);
+  return sample;
+}
 
+export function getQualifyingSettlementObservations(
+  invoices: readonly ProjectionInvoice[], payments: readonly ProjectionPayment[],
+  workspaceId: string, currency: string, businessDate: string, start: string,
+) {
   const settled = invoices.filter(invoice => invoice.workspaceId === workspaceId &&
     explicitCurrency(invoice.currency) === currency && invoice.clientId && historicalEligible(invoice) &&
     invoice.outstanding !== null && Number(invoice.outstanding) === 0 &&
@@ -84,17 +99,10 @@ export function buildSettlementSamples(
   // Reconstruct settlement from the complete payment history before applying the window.
   const observed = getObservedSettlements(settled.filter(invoice => !ambiguous.has(invoice.id))
     .map(invoice => ({ ...invoice, outstanding: 0, totalAmount: Number(invoice.totalAmount) })), dated, businessDate, start);
-  for (const invoice of settled) {
-    const date = observed.get(invoice.id)?.paymentDate;
-    if (!date || !invoice.clientId || !invoice.dueDate) continue;
-    const days = differenceCalendarDays(date, invoice.dueDate);
-    if (days === null) continue;
-    const values = byClient.get(invoice.clientId) ?? [];
-    values.push(days);
-    byClient.set(invoice.clientId, values);
-  }
-  for (const values of byClient.values()) values.sort((a, b) => a - b);
-  return sample;
+  return settled.flatMap(invoice => {
+    const observation = observed.get(invoice.id);
+    return observation ? [{ invoice, ...observation }] : [];
+  });
 }
 
 export function estimatePaymentDate(invoice: ProjectionInvoice, samples: Samples, businessDate: string): PaymentEstimate {

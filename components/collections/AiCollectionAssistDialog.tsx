@@ -17,6 +17,8 @@ import { resolveInternationalWhatsAppDigits } from "@/lib/whatsapp/buildWhatsApp
 import { prepareCollectionWhatsApp } from "@/app/[workspaceId]/collections/privateCollectionActions";
 import { collectionHoldMessage, collectionHoldUnavailableMessage } from "@/lib/collections/holdStatus";
 import { createCollectionDraftRequestGuard } from "@/lib/ai/finalNoticeInputs";
+import { disputeTopics } from "@/lib/ai/approvedDispute";
+import type { CustomerPaymentHistory } from "@/lib/dashboard/loadCustomerPaymentHistory";
 import {
   COLLECTION_MESSAGE_TONES,
   type CollectionMessageTone,
@@ -38,7 +40,11 @@ const TONE_LABELS: Record<CollectionMessageTone, string> = {
   final_notice: "Final Notice",
 };
 
-export function AiCollectionAssistDialog({
+export function AiCollectionAssistDialog(props: AiCollectionAssistDialogProps) {
+  return <CollectionDraftDialog key={`${props.workspaceId}:${props.invoiceId}:${props.canApproveFinalNotice}`} {...props} />;
+}
+
+function CollectionDraftDialog({
   workspaceId,
   invoiceId,
   clientPhone,
@@ -54,11 +60,15 @@ export function AiCollectionAssistDialog({
   const [requestedPaymentDate, setRequestedPaymentDate] = useState("");
   const [nextStep, setNextStep] = useState<"" | "manual_follow_up">("");
   const [confirmed, setConfirmed] = useState(false);
+  const [topic, setTopic] = useState<keyof typeof disputeTopics | "">("");
+  const [topicConfirmed, setTopicConfirmed] = useState(false);
+  const [paymentHistory, setPaymentHistory] = useState<CustomerPaymentHistory | null>(null);
   const [requestGuard] = useState(createCollectionDraftRequestGuard);
   useEffect(() => requestGuard.invalidate, [requestGuard]);
 
   const showApprovedInputs = canApproveFinalNotice && tone === "final_notice";
   const hasApprovedInputs = showApprovedInputs && Boolean(requestedPaymentDate || nextStep);
+  const awaitingApproval = (hasApprovedInputs && !confirmed) || Boolean(topic && !topicConfirmed);
 
   const [preparingWhatsApp, startWhatsAppPreparation] = useTransition();
   const hasWhatsAppPhone = Boolean(resolveInternationalWhatsAppDigits(clientPhone, clientCountry));
@@ -66,14 +76,17 @@ export function AiCollectionAssistDialog({
   const invalidateDraft = () => {
     requestGuard.invalidate();
     setMessage(null);
+    setPaymentHistory(null);
     setIsGenerating(false);
-    setConfirmed(false);
   };
 
   const clearApprovedInputs = () => {
     invalidateDraft();
+    setConfirmed(false);
+    setTopicConfirmed(false);
     setRequestedPaymentDate("");
     setNextStep("");
+    setTopic("");
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -85,7 +98,7 @@ export function AiCollectionAssistDialog({
   };
 
   const handleGenerate = async () => {
-    if (isGenerating || (hasApprovedInputs && !confirmed)) return;
+    if (isGenerating || awaitingApproval) return;
 
     const isCurrent = requestGuard.begin();
     setIsGenerating(true);
@@ -94,6 +107,9 @@ export function AiCollectionAssistDialog({
         workspaceId,
         invoiceId,
         tone,
+        ...(canApproveFinalNotice && topic && topicConfirmed && {
+          approvedDispute: { topic, confirmed: true as const },
+        }),
         ...(hasApprovedInputs && {
           approvedFinalNotice: {
             requestedPaymentDate: requestedPaymentDate || undefined,
@@ -114,6 +130,7 @@ export function AiCollectionAssistDialog({
       }
 
       setMessage(result.message);
+      setPaymentHistory(result.paymentHistory);
     } catch {
       if (isCurrent()) {
         toast({
@@ -173,7 +190,7 @@ export function AiCollectionAssistDialog({
       </button>
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="w-[calc(100vw-2rem)]! max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)]! max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>AI Collection Assistant</DialogTitle>
             <DialogDescription>Powered by Arrexia AI</DialogDescription>
@@ -216,6 +233,7 @@ export function AiCollectionAssistDialog({
                     value={requestedPaymentDate}
                     onChange={(event) => {
                       invalidateDraft();
+                      setConfirmed(false);
                       setRequestedPaymentDate(event.currentTarget.value);
                     }}
                     className="block rounded-md border border-slate-300 p-1"
@@ -228,6 +246,7 @@ export function AiCollectionAssistDialog({
                     value={nextStep}
                     onChange={(event) => {
                       invalidateDraft();
+                      setConfirmed(false);
                       setNextStep(event.currentTarget.value === "manual_follow_up" ? "manual_follow_up" : "");
                     }}
                     className="block rounded-md border border-slate-300 p-1"
@@ -253,6 +272,66 @@ export function AiCollectionAssistDialog({
               </fieldset>
             )}
 
+            {canApproveFinalNotice && (
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="text-sm font-medium text-slate-700">Optional dispute context</legend>
+                <label className="block text-sm">
+                  Customer-facing topic
+                  <select
+                    className="block max-w-full rounded-md border border-slate-300 p-1"
+                    value={topic}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      invalidateDraft();
+                      setTopicConfirmed(false);
+                      setTopic(value === "billing_question" || value === "supporting_documents" ? value : "");
+                    }}
+                  >
+                    <option value="">None</option>
+                    {Object.entries(disputeTopics).map(([value, { label }]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                {topic && (
+                  <>
+                    <p className="text-sm">{disputeTopics[topic].sentence}</p>
+                    <label className="flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={topicConfirmed}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          invalidateDraft();
+                          setTopicConfirmed(checked);
+                        }}
+                      />
+                      I confirm this wording for this draft.
+                    </label>
+                    <p className="text-xs text-slate-600">Approval is only for this draft and is not saved.</p>
+                  </>
+                )}
+              </fieldset>
+            )}
+
+            {paymentHistory && (
+              <section className="space-y-1 rounded-md border border-slate-200 p-3 text-sm">
+                <h3 className="font-medium">Customer payment history (internal)</h3>
+                {paymentHistory.state === "unavailable" ? <p>Payment history unavailable.</p> : (
+                  <>
+                    <p>Observation period: {paymentHistory.start} to {paymentHistory.end} (inclusive)</p>
+                    {paymentHistory.state === "empty" ? <p>No qualifying settled invoices in this period.</p> : (
+                      <>
+                        <p>Qualifying settled invoices ({paymentHistory.currency}): {paymentHistory.count}</p>
+                        <p>Median issue to recorded full payment: {paymentHistory.medianDaysToPay} days</p>
+                        <p>Latest recorded full-payment date: {paymentHistory.latestFullPaymentDate}</p>
+                      </>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+
             {message ? (
               <textarea
                 readOnly
@@ -268,7 +347,7 @@ export function AiCollectionAssistDialog({
 
             <div className="flex flex-wrap gap-2">
               {!message ? (
-                <Button type="button" onClick={handleGenerate} disabled={isGenerating || (hasApprovedInputs && !confirmed)}>
+                <Button type="button" onClick={handleGenerate} disabled={isGenerating || awaitingApproval}>
                   {isGenerating ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -280,7 +359,7 @@ export function AiCollectionAssistDialog({
                 </Button>
               ) : (
                 <>
-                  <Button type="button" variant="outline" onClick={handleGenerate} disabled={isGenerating || (hasApprovedInputs && !confirmed)}>
+                  <Button type="button" variant="outline" onClick={handleGenerate} disabled={isGenerating || awaitingApproval}>
                     {isGenerating ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

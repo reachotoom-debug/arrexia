@@ -29,6 +29,12 @@ const finalNoticeInputs = load('lib/ai/finalNoticeInputs.ts', {
 const finalNoticeDependencies = {
   '@/lib/ai/finalNoticeInputs': finalNoticeInputs,
   '@/lib/ai/validateCollectionMessageOutput': { COLLECTION_MESSAGE_MAX_LENGTH: 1200 },
+  '@/lib/ai/approvedDispute': load('lib/ai/approvedDispute.ts', {
+    '@/lib/collections/collectionMessageFormat': messageFormat,
+  }),
+  '@/lib/dashboard/loadCustomerPaymentHistory': {
+    loadCustomerPaymentHistory: async () => ({ state: 'unavailable' }),
+  },
 };
 
 test('visible collection statuses preserve the invoice row and fail closed by invoice', async () => {
@@ -119,7 +125,7 @@ test('AI rechecks immediately before generation and only forwards customer-safe 
     });
     const result = await generateCollectionMessageAction({ workspaceId, invoiceId, tone: 'friendly' });
     assert.equal(result.ok, !heldAfterLoad);
-    assert.equal(queries, 2);
+    assert.equal(queries, heldAfterLoad ? 2 : 3);
     assert.equal(released, Number(heldAfterLoad));
     assert.equal(generated, Number(!heldAfterLoad));
   }
@@ -181,10 +187,80 @@ test('Final Notice action authorizes approved inputs and adds them only after ge
       assert.equal(result.code, expectedCode);
       assert.equal(released, Number(holdChecks > 0));
     } else if (approval) {
-      assert.equal(holdChecks, 2);
+      assert.equal(holdChecks, 3);
       assert.match(result.message, /Due date: Nov 30, 2026[\s\S]*Requested payment date: 2 December 2026\./);
     } else {
       assert.equal(result.message, draft);
     }
+  }
+});
+
+test('approved dispute stays outside provider input and a late hold discards the draft', async () => {
+  const facts = { invoiceNumber: 'INV-1' };
+  const draft = `Due date: Nov 30, 2026\n\n${messageFormat.COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER}`;
+  const approved = { topic: 'billing_question', confirmed: true };
+  const sentence = finalNoticeDependencies['@/lib/ai/approvedDispute'].disputeTopics.billing_question.sentence;
+  for (const scenario of [
+    { role: 'owner', approval: approved, success: true },
+    { role: 'admin', approval: approved, success: true },
+    { role: 'member', approval: approved, error: 'forbidden' },
+    { role: 'admin', approval: { ...approved, confirmed: false }, error: 'validation' },
+    { role: 'owner', approval: { ...approved, note: secret }, error: 'validation' },
+    { role: 'owner', approval: approved, lateHold: true, error: 'collection_hold' },
+    { role: 'owner', approval: approved, lateHold: null, error: 'collection_hold' },
+    { role: 'owner', approval: approved, providerDraft: `${sentence}\n${draft}`, error: 'unsafe_output' },
+    { role: 'owner', approval: approved, providerDraft: `${'x'.repeat(1080)}\n${draft}`, error: 'unsafe_output' },
+  ]) {
+    let holds = 0, releases = 0, finalized = 0, providerCalls = 0;
+    const customer = { clientId: 'customer-1', currency: 'GBP' };
+    const paymentHistory = { state: 'unavailable' };
+    const { generateCollectionMessageAction } = load('app/[workspaceId]/actions/generateCollectionMessage.ts', {
+      ...finalNoticeDependencies,
+      '@/lib/auth/server': { requireWorkspace: async () => ({ membership: { role: scenario.role } }) },
+      '@/lib/supabase/server': { supabaseServer: async () => ({
+        rpc: async (name) => {
+          assert.equal(name, 'invoice_collection_is_held');
+          return { data: ++holds === 3 && Object.hasOwn(scenario, 'lateHold') ? scenario.lateHold : false, reason: secret };
+        },
+      }) },
+      '@/lib/collections/holdStatus': holdModule,
+      '@/lib/invoices/ensurePublicAccessToken': { ensurePublicInvoiceUrl: async () => null },
+      '@/lib/ai/generateCollectionMessage': { generateCollectionMessage: async (request) => {
+        providerCalls++;
+        assert.deepEqual(request, { facts, tone: 'friendly', publicInvoiceUrl: null });
+        return { ok: true, message: scenario.providerDraft ?? draft };
+      } },
+      '@/lib/ai/loadAuthoritativeCollectionContext': {
+        loadAuthoritativeCollectionContext: async () => ({ ok: true, facts, customer, evaluationDate: '2026-12-02' }),
+      },
+      '@/lib/dashboard/loadCustomerPaymentHistory': {
+        loadCustomerPaymentHistory: async (_client, scope) => {
+          assert.deepEqual(scope, { workspaceId, ...customer, businessDate: '2026-12-02' });
+          return paymentHistory;
+        },
+      },
+      '@/lib/ai/types': { COLLECTION_MESSAGE_TONES: ['friendly'] },
+      '@/lib/billing/entitlementGuard': {
+        reserveAiGenerationSlot: async () => ({ resource: 'ai', reservationId: 'fixture' }),
+        releaseTrialUsageReservation: async () => { releases++; },
+        finalizeTrialUsageReservation: async () => { finalized++; },
+      },
+      '@/lib/billing/entitlementErrors': { EntitlementError: class extends Error {} },
+    });
+    const result = await generateCollectionMessageAction({ workspaceId, invoiceId, tone: 'friendly', approvedDispute: scenario.approval });
+    assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
+    if (scenario.success) {
+      assert.equal(result.ok, true);
+      assert.deepEqual(result.paymentHistory, paymentHistory);
+      assert.equal(result.message, draft.replace(messageFormat.COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER,
+        `${sentence}\n\n${messageFormat.COLLECTION_MESSAGE_ALREADY_PAID_DISCLAIMER}`));
+      assert.equal(finalized, 1);
+    } else {
+      assert.equal(result.code, scenario.error);
+      assert.equal(result.message, undefined);
+      assert.equal(finalized, 0);
+      assert.equal(releases, providerCalls);
+    }
+    if (['forbidden', 'validation'].includes(scenario.error)) assert.equal(providerCalls, 0);
   }
 });
