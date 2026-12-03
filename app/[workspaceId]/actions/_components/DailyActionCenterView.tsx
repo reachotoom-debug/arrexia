@@ -272,7 +272,7 @@ export function DailyActionCenterView({
             icon={DollarSign}
             iconClassName="text-amber-600"
             iconBackgroundClassName="bg-amber-50"
-            valueClassName="text-amber-700"
+            valueClassName="wrap-anywhere text-amber-700"
             detail={cashAttention.detail}
           />
         </div>
