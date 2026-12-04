@@ -24,14 +24,41 @@ test('reject invalid addresses and unsafe origins before reservation or provider
  for(const address of ['bad','a@example.test\r\nBcc:x@example.test'])await a.rejects(()=>requestReplyVerification({workspaceId:'w',actorId:'a',address,resend:false},{origin:'https://example.test',rpc:unavailable,send:unavailable}));
  await a.rejects(()=>requestReplyVerification({workspaceId:'w',actorId:'a',address:'a@example.test',resend:false},{origin:'http://evil.test',rpc:unavailable,send:unavailable}));
 });
-test('settings render active, pending, empty, read-only and live routing guidance',()=>{
+test('settings distinguish verified, pending, unverified, restricted and unavailable reply states',()=>{
  const React=deps('react'),render=deps('react-dom/server').renderToStaticMarkup;
- const {WorkspaceReplySettings}=load('components/settings/WorkspaceReplySettings.tsx',{'@/app/[workspaceId]/settings/reply-actions':{requestReplyAddress(){},resendReplyAddress(){},cancelReplyAddress(){}}});
- for(const [state,editable] of [[{active:null,pending:null},true],[{active:'old@example.test',pending:{address:'new@example.test',expiresAt:'2026-11-04T00:00:00Z',delivery:'failed'}},true],[{active:null,pending:null},false]]){
-  const html=render(React.createElement(WorkspaceReplySettings,{workspaceId:'w',state,editable}));
-  a.match(html,/Once both are installed/);a.match(html,/verified address for customer replies/);a.match(html,/configured billing Reply-To/);a.match(html,/configured collections Reply-To/);a.doesNotMatch(html,/Phase 1|separate rollout/);if(state.active)a.match(html,/old@example.test/);else if(editable)a.match(html,/No verified address/);
-  if(state.pending){a.match(html,/new@example.test/);a.match(html,/Resend/);a.match(html,/Cancel/);a.match(html,/failed/);}
+ const {WorkspaceReplySettings}=require('./feedback-presentation-fixtures.cjs').load('components/settings/WorkspaceReplySettings.tsx',{'@/app/[workspaceId]/settings/reply-actions':{}});
+ for(const [state,editable,unavailable] of [
+  [{active:null,pending:null},true],
+  [{active:'old@example.test',verifiedAt:'2026-11-03T22:00:00Z',pending:{address:'new@example.test',expiresAt:'2026-11-04T22:00:00Z',delivery:'failed'}},true],
+  [{active:null,pending:null},false],
+  [{active:null,pending:null},false,true],
+ ]){
+  const html=render(React.createElement(WorkspaceReplySettings,{workspaceId:'w',state,editable,unavailable,timezone:'Asia/Amman'}));
+  a.doesNotMatch(html,/migration|rollout|Once both are installed/i);
+  if(state.active){a.match(html,/old@example.test/);a.match(html,/>Verified</);a.match(html,/Nov 4, 2026/);}
+  else if(editable)a.match(html,/No verified address/);
+  if(state.pending){a.match(html,/Pending replacement/);a.match(html,/new@example.test/);a.match(html,/Resend/);a.match(html,/Cancel/);a.match(html,/failed/);}
+  if(editable){a.match(html,/<details>/);a.match(html,/Change reply address/);a.match(html,/New reply email/);a.match(html,/Send verification email/);}
   if(!editable)a.doesNotMatch(html,/<form/);
+  if(unavailable){a.match(html,/role="alert"/);a.doesNotMatch(html,/No verified address/);}
+ }
+});
+test('managed sending can save without SMTP sender fields, while custom SMTP validates them',()=>{
+ const { emailSettingsSchema }=require('./feedback-presentation-fixtures.cjs').load('lib/schemas/settings.ts');
+ const input={fromName:'',fromEmail:'',smtpHost:'',smtpPort:''};
+ a.equal(emailSettingsSchema.safeParse({...input,provider:'resend'}).success,true);
+ const invalid=emailSettingsSchema.safeParse({...input,provider:'smtp'});
+ a.deepEqual(Array.from(invalid.error.issues,issue=>issue.path[0]),['fromName','fromEmail','smtpHost','smtpPort']);
+ const valid=emailSettingsSchema.parse({...input,provider:'smtp',fromName:'Fixture',fromEmail:'send@example.test',smtpHost:'smtp.example.test',smtpPort:'587'});
+ a.equal(valid.smtpPort,587);
+});
+test('reply request distinguishes email submission from unsuccessful delivery',async()=>{
+ for(const delivery of ['sent','failed','uncertain']){
+  const {requestReplyAddress}=load('app/[workspaceId]/settings/reply-actions.ts',{
+   'next/cache':{revalidatePath(){}},
+   '@/lib/email/workspaceReply.server':{requireReplyAdmin:async()=> 'owner',sendReplyVerification:async()=>({delivery})},
+  });
+  a.equal((await requestReplyAddress('w','test@example.test')).error,delivery!=='sent');
  }
 });
 test('standalone confirmation GET has no activation or analytics; explicit POST with no token query string',()=>{

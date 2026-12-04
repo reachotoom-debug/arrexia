@@ -1,46 +1,120 @@
 "use client";
-import { useState } from "react";
-import type { ReplyState } from "@/lib/email/workspaceReplyVerification";
-import { requestReplyAddress, resendReplyAddress, cancelReplyAddress } from "@/app/[workspaceId]/settings/reply-actions";
 
-export function WorkspaceReplySettings({ workspaceId, state, editable, unavailable = false }: {
-  workspaceId: string; state: ReplyState; editable: boolean; unavailable?: boolean;
+import { useId, useState } from "react";
+import { cancelReplyAddress, requestReplyAddress, resendReplyAddress } from "@/app/[workspaceId]/settings/reply-actions";
+import { SettingsCard } from "@/app/[workspaceId]/settings/_components/SettingsCard";
+import { Button } from "@/components/ui/button";
+import { formatWorkspaceDateTime } from "@/lib/datetime/formatDateTime";
+import type { ReplyState } from "@/lib/email/workspaceReplyVerification";
+
+const operationText = {
+  request: { pending: "Sending verification…", error: "The verification email could not be requested. Try again later." },
+  resend: { pending: "Resending verification…", error: "Verification could not be resent. Try again later." },
+  cancel: { pending: "Cancelling verification…", error: "Pending verification could not be cancelled. Try again later." },
+};
+
+export function WorkspaceReplySettings({ workspaceId, state, editable, unavailable = false, timezone }: {
+  workspaceId: string;
+  state: ReplyState;
+  editable: boolean;
+  unavailable?: boolean;
+  timezone?: string | null;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  async function perform(action: () => Promise<{ message: string }>) {
-    setBusy(true);
-    try { setMessage((await action()).message); }
-    catch { setMessage("Unable to update verification. Try again later."); }
-    finally { setBusy(false); }
+  const addressId = useId();
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState<keyof typeof operationText | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
+
+  async function perform(operation: keyof typeof operationText, action: () => Promise<{ message: string; error?: boolean }>) {
+    setBusy(operation);
+    setFeedback(null);
+    try {
+      const result = await action();
+      setFeedback(result);
+      if (operation === "request" && !result.error) setAddress("");
+    } catch {
+      setFeedback({ message: operationText[operation].error, error: true });
+    } finally {
+      setBusy(null);
+    }
   }
-  return <section aria-labelledby="customer-replies-heading" className="my-8 w-full max-w-5xl rounded-lg border bg-background p-4 text-foreground space-y-4">
-    <h2 id="customer-replies-heading" className="text-lg font-semibold">Customer reply address</h2>
-    <p>Customer reply routing requires the routing migration and application release. Once both are installed, new invoice emails and manual or automatic reminders use your workspace’s verified address for customer replies, including reminders sent through custom SMTP. Without a verified address, invoices use the configured billing Reply-To and reminders use the configured collections Reply-To (normally billing@arrexia.app and collections@arrexia.app). Sender addresses are unchanged.</p>
-    {unavailable ? <p role="status">Reply settings are unavailable. Customer email sending stops if its reply destination cannot be checked; it does not silently fall back.</p>
-      : editable ? <>
-        <p className="break-all">Verified address: {state.active ?? "No verified address"}</p>
-        {state.verifiedAt && <p>Verified at: <time dateTime={state.verifiedAt}>{state.verifiedAt}</time></p>}
-        {state.pending && <div className="space-y-2">
-          <p className="break-all">Pending verification: {state.pending.address}</p>
-          <p>Expires: <time dateTime={state.pending.expiresAt}>{state.pending.expiresAt}</time>. Delivery: {state.pending.delivery}.</p>
-          <p>Your previously verified address remains selected until the replacement is verified. Resending invalidates the previous link. Wait at least 60 seconds between requests; hourly limits apply.</p>
-          <div className="flex flex-wrap gap-3">
-            <button type="button" disabled={busy} onClick={() => perform(() => resendReplyAddress(workspaceId))} className="rounded border px-3 py-2 disabled:opacity-50">Resend verification</button>
-            <button type="button" disabled={busy} onClick={() => perform(() => cancelReplyAddress(workspaceId))} className="rounded border px-3 py-2 disabled:opacity-50">Cancel pending verification</button>
+
+  return (
+    <SettingsCard title="Customer reply address" description="Replies to invoices and reminders go to the verified workspace address.">
+      {unavailable ? (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Reply settings are unavailable. Customer emails are paused when the reply destination cannot be checked.
+        </p>
+      ) : !editable ? (
+        <p className="text-sm text-slate-600">Workspace owners and admins can manage reply verification.</p>
+      ) : (
+        <>
+          <div className="rounded-lg bg-slate-50 p-3 sm:p-4">
+            <p className="text-xs font-medium text-slate-600">Active reply address</p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <p className="min-w-0 wrap-anywhere text-sm font-semibold text-slate-900">{state.active ?? "No verified address"}</p>
+              {state.active && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Verified</span>}
+            </div>
+            {state.active && state.verifiedAt && (
+              <p className="mt-1 text-xs text-slate-600">
+                Verified <time dateTime={state.verifiedAt}>{formatWorkspaceDateTime(state.verifiedAt, timezone)}</time>
+              </p>
+            )}
+            {!state.active && <p className="mt-1 text-sm text-slate-600">Until you verify an address, replies use the default destinations for invoices and reminders.</p>}
           </div>
-        </div>}
-        <form onSubmit={event => {
-          event.preventDefault();
-          const address = new FormData(event.currentTarget).get("replyAddress");
-          void perform(() => requestReplyAddress(workspaceId, String(address ?? "")));
-        }} className="space-y-2">
-          <label htmlFor="workspace-reply-address" className="block">Proposed customer reply email</label>
-          <input id="workspace-reply-address" name="replyAddress" type="email" required maxLength={320} autoComplete="email" disabled={busy} className="w-full rounded border bg-background p-2 text-foreground disabled:opacity-50" />
-          <p>Use a mailbox your workspace controls. Business contact addresses are not automatically verified.</p>
-          <button type="submit" disabled={busy} className="rounded border px-3 py-2 disabled:opacity-50">Send verification</button>
-        </form>
-      </> : <p>Only workspace owners and admins can view or change reply verification settings.</p>}
-    <p role="status" aria-live="polite">{message}</p>
-  </section>;
+
+          {state.pending && (
+            <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:p-4">
+              <p className="text-sm font-medium text-amber-900">{state.active ? "Pending replacement" : "Pending verification"}</p>
+              <p className="wrap-anywhere text-sm text-slate-900">{state.pending.address}</p>
+              <p className="text-xs text-slate-700">
+                Link expires <time dateTime={state.pending.expiresAt}>{formatWorkspaceDateTime(state.pending.expiresAt, timezone)}</time>.
+                {state.pending.delivery === "failed" ? " Verification delivery failed."
+                  : state.pending.delivery === "uncertain" ? " Verification delivery is unconfirmed." : ""}
+              </p>
+              <p className="text-xs text-slate-700">
+                {state.active && "The active address stays in use until the replacement is verified. "}
+                Resending replaces the previous link.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={!!busy} onClick={() => void perform("resend", () => resendReplyAddress(workspaceId))}>
+                  {busy === "resend" ? operationText.resend.pending : "Resend verification"}
+                </Button>
+                <Button type="button" variant="outline" disabled={!!busy} onClick={() => void perform("cancel", () => cancelReplyAddress(workspaceId))}>
+                  {busy === "cancel" ? operationText.cancel.pending : "Cancel pending verification"}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <details>
+            <summary className="cursor-pointer rounded-sm text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2">
+              Change reply address
+            </summary>
+            <form onSubmit={event => {
+              event.preventDefault();
+              void perform("request", () => requestReplyAddress(workspaceId, address));
+            }} className="mt-3 max-w-lg space-y-2">
+              <label htmlFor={addressId} className="block text-sm font-medium text-slate-700">New reply email</label>
+              <input id={addressId} name="replyAddress" type="email" required maxLength={320} autoComplete="email"
+                value={address} onChange={event => setAddress(event.target.value)} disabled={!!busy}
+                aria-describedby={`${addressId}-hint`}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60" />
+              <p id={`${addressId}-hint`} className="text-xs text-slate-600">
+                Use a mailbox your workspace controls.
+                {state.active && !state.pending && " Your current verified address stays active until the replacement is verified."}
+              </p>
+              <Button type="submit" disabled={!!busy}>
+                {busy === "request" ? operationText.request.pending : "Send verification email"}
+              </Button>
+            </form>
+          </details>
+          <div role="status" className="text-sm text-slate-700">
+            {busy ? operationText[busy].pending : !feedback?.error ? feedback?.message : null}
+          </div>
+          {feedback?.error && <p role="alert" className="text-sm text-red-700">{feedback.message}</p>}
+        </>
+      )}
+    </SettingsCard>
+  );
 }

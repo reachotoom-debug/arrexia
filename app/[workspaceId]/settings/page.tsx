@@ -6,9 +6,7 @@ import { getCurrentProfile } from "@/lib/profile/server";
 import { BrandPreview } from "@/components/settings/BrandPreview";
 import { WorkspaceProfileForm } from "./_components/WorkspaceProfileForm";
 import { BrandingInvoiceSettingsForm } from "./_components/BrandingInvoiceSettingsForm";
-import { parseEmailSenderDisplay } from "@/lib/email/getEmailSender";
 import { getEmailIdentity } from "@/lib/email/identityConfig";
-import { ARREXIA_EMAIL_ADDRESSES } from "@/lib/email/addresses";
 import { EmailSettingsForm } from "./_components/EmailSettingsForm";
 import { RemindersSettingsSection } from "./_components/RemindersSettingsSection";
 import { AccountSettingsSection } from "./_components/AccountSettingsSection";
@@ -62,19 +60,18 @@ export default async function SettingsPage({ params, searchParams }: SettingsPag
         <BrandingInvoiceSettingsForm workspaceId={workspaceId} settings={settings} />
       )}
       {section === "email" && (
-        <>
-          {replySettings && <WorkspaceReplySettings workspaceId={workspaceId} {...replySettings} />}
+        <div className="w-full min-w-0 max-w-5xl space-y-6">
+          {replySettings && <WorkspaceReplySettings workspaceId={workspaceId} timezone={settings.timezone} {...replySettings} />}
           <EmailSettingsForm
             workspaceId={workspaceId}
             settings={settings}
-            resendSenderDisplay={
-              parseEmailSenderDisplay(getEmailIdentity("general").from) ?? {
-                name: "Arrexia",
-                email: ARREXIA_EMAIL_ADDRESSES.hello,
-              }
-            }
+            managedSenders={{
+              invoice: getEmailIdentity("invoice").from,
+              reminder: getEmailIdentity("reminder").from,
+              support: getEmailIdentity("support").from,
+            }}
           />
-        </>
+        </div>
       )}
       {section === "reminders" && (
         <RemindersSettingsSection workspaceId={workspaceId} settings={settings} />

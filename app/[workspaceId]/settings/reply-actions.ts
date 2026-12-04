@@ -7,18 +7,25 @@ async function operate(workspaceId: string, operation: "request" | "resend" | "c
   try {
     const actorId = await requireReplyAdmin(workspaceId);
     let message: string;
+    let error = false;
     if (operation === "cancel") {
       await replyRpc({ p_workspace: workspaceId, p_actor: actorId, p_operation: "cancel" });
       message = "Pending verification cancelled. Your verified address is unchanged.";
     } else {
       const result = await sendReplyVerification(workspaceId, actorId, address, operation === "resend");
+      error = result.delivery !== "sent";
       message = result.delivery === "sent" ? "Verification email submitted. Check the proposed mailbox."
         : "Verification delivery failed or is uncertain. Your verified address is unchanged; wait before resending.";
     }
     revalidatePath(`/${workspaceId}/settings`);
-    return { message };
+    return { message, error };
   } catch {
-    return { message: "Unable to update reply verification. Check your permissions and address, or wait before trying again.", error: true };
+    const message = operation === "cancel"
+      ? "Pending verification could not be cancelled. Check your permissions and try again."
+      : operation === "resend"
+        ? "Verification could not be resent. Check your permissions or wait before trying again."
+        : "Verification could not be requested. Check your permissions and the address, or wait before trying again.";
+    return { message, error: true };
   }
 }
 export async function requestReplyAddress(workspaceId: string, address: string) { return operate(workspaceId, "request", address); }

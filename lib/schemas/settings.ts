@@ -54,11 +54,8 @@ const optionalSmtpPort = z
 export const emailSettingsSchema = z
   .object({
     provider: z.union([z.literal("resend"), z.literal("smtp")]),
-    fromName: z
-      .string()
-      .min(1, "From name is required")
-      .max(120, "From name must be at most 120 characters"),
-    fromEmail: z.string().email("Invalid email").max(320, "Email must be at most 320 characters"),
+    fromName: z.string(),
+    fromEmail: z.string(),
     smtpHost: optionalSmtpText,
     smtpPort: optionalSmtpPort,
     smtpUser: optionalSmtpText,
@@ -66,9 +63,17 @@ export const emailSettingsSchema = z
     smtpUseTls: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.provider !== "smtp") {
-      return;
+    const fromName = z.string().min(1, "From name is required").max(120, "From name must be at most 120 characters");
+    const fromEmail = z.string().email("Invalid email").max(320, "Email must be at most 320 characters");
+    for (const [field, schema] of [["fromName", fromName], ["fromEmail", fromEmail]] as const) {
+      if (data.provider === "resend" && !data[field]) continue;
+      const result = schema.safeParse(data[field]);
+      if (!result.success) {
+        ctx.addIssue({ code: "custom", path: [field], message: result.error.issues[0].message });
+      }
     }
+
+    if (data.provider !== "smtp") return;
 
     if (!data.smtpHost.trim()) {
       ctx.addIssue({

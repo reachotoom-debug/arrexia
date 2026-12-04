@@ -21,7 +21,7 @@ function services(role='owner'){
  return api;
 }
 const actions=role=>load('app/[workspaceId]/settings/reply-actions.ts',{'next/cache':{revalidatePath(){}},'@/lib/email/workspaceReply.server':services(role)});
-const component=load('components/settings/WorkspaceReplySettings.tsx',{'@/app/[workspaceId]/settings/reply-actions':{}}).WorkspaceReplySettings;
+const component=require('./feedback-presentation-fixtures.cjs').load('components/settings/WorkspaceReplySettings.tsx',{'@/app/[workspaceId]/settings/reply-actions':{}}).WorkspaceReplySettings;
 async function freePort(){return new Promise(r=>{const s=http.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});}
 let id=0;const pending=new Map();
 function cdp(method,params={}){return new Promise((resolve,reject)=>{const i=++id;pending.set(i,{resolve,reject});socket.send(JSON.stringify({id:i,method,params}));});}
@@ -36,7 +36,7 @@ async function settings(role='owner'){
  await cdp('Network.setCookie',{name:'fixture-role',value:role,url:origin});await navigate(origin+'/settings');await until(()=>evaluate('window.__HYDRATED === true'),'React hydration');
 }
 async function button(label){await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes(${JSON.stringify(label)})).click()`);await until(()=>evaluate("!document.querySelector('form button')?.disabled"),'action finished');}
-async function request(address){await evaluate(`document.querySelector('input[name=replyAddress]').value=${JSON.stringify(address)};document.querySelector('button[type=submit]').click()`);await until(()=>evaluate("!document.querySelector('button[type=submit]').disabled"),'request finished');}
+async function request(address){await evaluate(`(()=>{const input=document.querySelector('input[name=replyAddress]');input.closest('details').open=true;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(address)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await button('Send verification email');}
 async function confirm(url,success){const before=await status(),posts=results.privacy.confirmationPosts;await cdp('Network.clearBrowserCookies');await navigate(url);await until(()=>evaluate('!document.querySelector("#confirm").disabled'),'confirmation ready');check('GET does not activate',(await status()).active===before.active);await evaluate('document.querySelector("#confirm").click();document.querySelector("#confirm").click()');await until(()=>evaluate('document.querySelector("#message").textContent.length>0'),'confirmation result');check(success?'public confirmation succeeds':'invalid token rejected',(await text()).includes(success?'Address verified':'invalid, expired'));check('double click makes one POST',results.privacy.confirmationPosts===posts+1);}
 async function snapshots(name){for(const width of [320,390,1280])for(const dark of [false,true]){
  await cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<500});await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:dark?'dark':'light'}]});
@@ -48,7 +48,12 @@ async function bundle(){
  for(const [name,file] of [['react','react/cjs/react.production.js'],['react/jsx-runtime','react/cjs/react-jsx-runtime.production.js'],['react-dom','react-dom/cjs/react-dom.production.js'],['react-dom/client','react-dom/cjs/react-dom-client.production.js'],['scheduler','scheduler/cjs/scheduler.production.js']]){
   const packageName=file.split('/')[0];modules[name]=fs.readFileSync(path.join(path.dirname(require.resolve(packageName+'/package.json')),file.slice(packageName.length+1)),'utf8');
  }
- modules.ui=ts.transpileModule(fs.readFileSync('components/settings/WorkspaceReplySettings.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ for(const [name,file] of Object.entries({ui:'components/settings/WorkspaceReplySettings.tsx',
+  '@/app/[workspaceId]/settings/_components/SettingsCard':'app/[workspaceId]/settings/_components/SettingsCard.tsx',
+  '@/components/ui/button':'components/ui/button.tsx',
+  '@/lib/datetime/formatDateTime':'lib/datetime/formatDateTime.ts'})){
+  modules[name]=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ }
  modules['@/app/[workspaceId]/settings/reply-actions']=`async function action(operation,address){const r=await fetch('/fixture-action',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({operation,address})});const d=await r.json();window.__setState(d.state);return d.result;}exports.requestReplyAddress=(w,a)=>action('request',a);exports.resendReplyAddress=()=>action('resend');exports.cancelReplyAddress=()=>action('cancel');`;
  const source='const process={env:{NODE_ENV:"production"}};const factories={'+Object.entries(modules).map(([k,v])=>JSON.stringify(k)+':function(module,exports,require){'+v+'\n}').join(',')+'};const cache={};function require(n){if(cache[n])return cache[n].exports;const m={exports:{}};cache[n]=m;factories[n](m,m.exports,require);return m.exports;}'+
  `const React=require('react'),{hydrateRoot}=require('react-dom/client'),UI=require('ui').WorkspaceReplySettings;function App(){const [props,setProps]=React.useState(window.__INITIAL);window.__setState=setProps;React.useEffect(()=>{window.__HYDRATED=true},[]);return React.createElement(UI,props);}hydrateRoot(document.getElementById('root'),React.createElement(App));`;
@@ -90,18 +95,18 @@ async function bundle(){
  const targets=await (await fetch('http://127.0.0.1:'+debugPort+'/json/list')).json();socket=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise(r=>socket.addEventListener('open',r));
  socket.addEventListener('message',event=>{const d=JSON.parse(event.data);if(d.id){const p=pending.get(d.id);pending.delete(d.id);if(d.error)p.reject(Error('CDP command failed'));else p.resolve(d.result);}else if(d.method==='Fetch.requestPaused'){const local=new URL(d.params.request.url).hostname==='127.0.0.1';if(!local)results.privacy.externalRequests++;cdp(local?'Fetch.continueRequest':'Fetch.failRequest',{requestId:d.params.requestId,...(local?{}:{errorReason:'BlockedByClient'})});}else if(d.method==='Runtime.exceptionThrown'||d.method==='Runtime.consoleAPICalled'&&d.params.type==='error')results.privacy.browserErrors++;});
  await cdp('Page.enable');await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Fetch.enable',{patterns:[{urlPattern:'*'}]});
- await settings();check('hydrated empty settings',(await text()).includes('No verified address'));await request('first@example.test');await until(()=>text().then(t=>t.includes('Pending verification: first@example.test')),'pending UI');
+ await settings();check('hydrated empty settings',(await text()).includes('No verified address'));await request('first@example.test');await until(()=>text().then(t=>t.includes('Pending verification')&&t.includes('first@example.test')),'pending UI');
  const first=latest(),before=await status();await cdp('Network.clearBrowserCookies');await navigate(first);await until(()=>evaluate('!document.querySelector("#confirm").disabled'),'GET ready');check('GET retains empty destination',(await status()).active===before.active);check('fragment removed',await evaluate('location.hash === ""'));await snapshots('confirmation');
  await confirm(first,true);check('independent committed activation',(await status()).active==='first@example.test');await confirm(first,false);
  await settings();age();await request('replacement@example.test');const stale=latest();check('replacement retains old address',(await status()).active==='first@example.test');await snapshots('settings-pending');
  age();await button('Resend');await until(()=>Promise.resolve(latest()!==stale),'resend delivered');const expired=latest();await confirm(stale,false);
  sql("update public.workspace_reply_requests set created_at=clock_timestamp()-interval '2 minutes',expires_at=clock_timestamp()-interval '1 second' where state='pending';");await confirm(expired,false);
  await settings();await button('Resend');const cancelled=latest();await button('Cancel');check('cancel clears pending',(await status()).pending===null);await confirm(cancelled,false);
- await settings();age();failMail=true;await request('failed@example.test');await until(()=>text().then(t=>t.includes('Delivery: failed')),'delivery failure UI');check('failed delivery retains old address',(await status()).active==='first@example.test');failMail=false;
+ await settings();age();failMail=true;await request('failed@example.test');await until(()=>text().then(t=>t.includes('Verification delivery failed')),'delivery failure UI');check('failed delivery retains old address',(await status()).active==='first@example.test');failMail=false;
  age();const deliveries=outbox.length;await button('Resend');check('sixth verification attempt is rate limited',outbox.length===deliveries);
  // Advance only synthetic request timestamps for the next independent scenario.
  sql("update public.workspace_reply_requests set created_at=clock_timestamp()-interval '61 minutes';");
- await button('Resend');await until(()=>Promise.resolve(outbox.length===deliveries+1),'fresh replacement delivery');await confirm(latest(),true);await settings();check('verified replacement reflected in hydrated settings',(await text()).includes('Verified address: failed@example.test'));
+ await button('Resend');await until(()=>Promise.resolve(outbox.length===deliveries+1),'fresh replacement delivery');await confirm(latest(),true);await settings();check('verified replacement reflected in hydrated settings',(await text()).includes('failed@example.test')&&(await text()).includes('Verified'));
  await settings('member');check('member has no edit form',await evaluate('!document.querySelector("form")'));
  check('all active verification tokens stored only as digests',sql("select bool_and(token_hash ~ '^[a-f0-9]{64}$') from public.workspace_reply_requests;")==='t');
  check('no external page requests',results.privacy.externalRequests===0);check('no browser hydration/runtime errors',results.privacy.browserErrors===0);
