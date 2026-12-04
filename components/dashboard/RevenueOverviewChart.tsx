@@ -43,7 +43,7 @@ export function RevenueOverviewChart({
 
   if (!mounted) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
+      <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="mb-4">
           <h3 className="text-sm font-medium text-slate-900">
             Invoices Issued & Payments Received (Last 12 Months)
@@ -58,13 +58,13 @@ export function RevenueOverviewChart({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="mb-4">
         <h3 className="text-sm font-medium text-slate-900">
           Invoices Issued & Payments Received (Last 12 Months)
         </h3>
         <p className="text-xs text-muted-foreground mt-1">
-          Bars show invoices issued, line shows payments received.
+          Bars show invoices issued. The line shows payments received. Amounts in {currency}.
         </p>
       </div>
 
@@ -90,8 +90,8 @@ export function RevenueOverviewChart({
           />
         )
       ) : (
-        <div className="overflow-x-auto">
-          <div className="h-[260px]" style={{ minWidth: 100 + data.length * 30 }}>
+        <div className="min-w-0">
+          <div className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={data}
@@ -108,7 +108,8 @@ export function RevenueOverviewChart({
                   axisLine={false}
                   tick={{ fontSize: 12, fill: "#64748b" }}
                   tickMargin={8}
-                  interval={0}
+                  interval="preserveStartEnd"
+                  minTickGap={14}
                 />
                 <YAxis
                   tickLine={false}

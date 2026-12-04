@@ -2,7 +2,7 @@ import { formatYearMonth } from "@/lib/dashboard/paymentMonthlySeries";
 import { RevenueOverviewChart } from "@/components/dashboard/RevenueOverviewChart";
 import { StatusFunnelChart } from "@/components/dashboard/StatusFunnelChart";
 import { ChartEmptyState } from "./ChartEmptyState";
-import { ObservedPaymentSpeedTable, PaymentObservationPeriod } from "./ObservedPaymentSpeed";
+import { ObservedPaymentSpeedTable, PaymentObservationPeriod, PaymentSpeedSummary } from "./ObservedPaymentSpeed";
 import { WeeklyProjectedReceipts } from "@/components/collections/PaymentProjectionDisplays";
 import type { DashboardData } from "../_types/dashboard";
 
@@ -56,7 +56,7 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
 
   return (
     <div className="space-y-6">
-      {hasOwnerOverviewData(data) ? <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+      {hasOwnerOverviewData(data) ? <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <RevenueOverviewChart
           data={revenueChartData}
           workspaceId={workspaceId}
@@ -81,11 +81,22 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
       )}
       <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-sm font-semibold text-slate-900">Observed payment speed ({paymentSpeed.summary.label})</h2>
-        <PaymentObservationPeriod windowStart={paymentSpeed.windowStart} windowEnd={paymentSpeed.windowEnd} />
-        <h3 className="mt-4 text-sm font-medium text-slate-700">By full-payment month</h3>
-        <ObservedPaymentSpeedTable group="Month" rows={paymentSpeed.monthly.map(row => ({ ...row, label: formatYearMonth(row.key) }))} />
-        <h3 className="mt-4 text-sm font-medium text-slate-700">By client</h3>
-        <ObservedPaymentSpeedTable group="Client" rows={paymentSpeed.clients} />
+        {paymentSpeed.windowStart ? (
+          <>
+            <PaymentObservationPeriod windowStart={paymentSpeed.windowStart} windowEnd={paymentSpeed.windowEnd} />
+            <PaymentSpeedSummary row={paymentSpeed.summary} />
+            <h3 className="mt-4 text-sm font-medium text-slate-700">By full-payment month</h3>
+            <ObservedPaymentSpeedTable group="Month" rows={paymentSpeed.monthly.map(row => ({ ...row, label: formatYearMonth(row.key) }))} />
+            <details className="mt-4 border-t border-slate-200 pt-3">
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">Payment speed by client ({paymentSpeed.clients.length})</summary>
+              <ObservedPaymentSpeedTable group="Client" rows={paymentSpeed.clients} />
+            </details>
+          </>
+        ) : <p className="mt-2 text-sm text-slate-700">Unavailable. The observation period could not be established.</p>}
+        <details className="mt-3 text-xs text-slate-600">
+          <summary className="cursor-pointer font-medium">How payment speed is measured</summary>
+          <p className="mt-2">The 90-day workspace-calendar window groups qualifying invoices by recorded full-payment date. Days to pay run from invoice issue to full payment. Timing compares the full-payment date with the contractual due date.</p>
+        </details>
       </section>
       {data.ownerOverview.paymentProjection && (
         <WeeklyProjectedReceipts projection={data.ownerOverview.paymentProjection} currency={paymentSpeed.summary.label} />

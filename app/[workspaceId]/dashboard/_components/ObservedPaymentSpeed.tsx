@@ -1,4 +1,5 @@
 import type { PaymentSpeedRow } from "../_utils/dashboardOverviewMetrics";
+import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
 
 const daysFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
 
@@ -15,16 +16,37 @@ export function PaymentObservationPeriod({ windowStart, windowEnd }: {
 }) {
   return (
     <p className="mt-1 text-xs text-slate-600">
-      Full-payment dates {windowStart ? `${windowStart} through ${windowEnd}` : "in the observation period"} (workspace calendar).
-      Days to pay are measured from invoice issue to full payment.
+      {windowStart
+        ? `Recorded full payments from ${formatDateOnlyField(windowStart)} to ${formatDateOnlyField(windowEnd)} (inclusive).`
+        : "Observation period unavailable."}
     </p>
   );
 }
 
-export function ObservedPaymentSpeedTable({ group, rows }: { group: string; rows: PaymentSpeedRow[] }) {
-  if (!rows.length) return <p className="mt-2 text-sm text-slate-600">Unavailable · 0 qualifying invoices</p>;
+export function PaymentSpeedSummary({ row }: { row: PaymentSpeedRow }) {
+  if (!row.count) return <p className="mt-3 text-sm text-slate-700">No qualifying settlements</p>;
   return (
-    <div className="mt-2 overflow-x-auto">
+    <dl className="mt-3 grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
+      <div>
+        <dt className="text-xs text-slate-600">Qualifying settlements</dt>
+        <dd className="font-semibold tabular-nums">{row.count}</dd>
+      </div>
+      <div>
+        <dt className="text-xs text-slate-600">Average days to pay</dt>
+        <dd className="font-semibold tabular-nums">{row.daysToPay === null ? "Unavailable" : daysFormat.format(row.daysToPay)}</dd>
+      </div>
+      <div>
+        <dt className="text-xs text-slate-600">Average timing vs. due date</dt>
+        <dd className="font-semibold tabular-nums">{formatRelativeToDue(row.daysRelativeToDue)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+export function ObservedPaymentSpeedTable({ group, rows }: { group: string; rows: PaymentSpeedRow[] }) {
+  if (!rows.length) return <p className="mt-2 text-sm text-slate-600">No qualifying settlements</p>;
+  return (
+    <div className="mt-2 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={`Observed payment speed by ${group.toLowerCase()}`}>
       <table className="w-full text-left text-sm text-slate-700">
         <thead className="border-b border-slate-200 text-xs text-slate-600">
           <tr>
@@ -37,10 +59,16 @@ export function ObservedPaymentSpeedTable({ group, rows }: { group: string; rows
         <tbody>
           {rows.map(row => (
             <tr key={row.key} className="border-b border-slate-100">
-              <th scope="row" className="p-2 font-medium">{row.label}</th>
+              <th scope="row" className="wrap-anywhere p-2 font-medium">{row.label}</th>
               <td className="p-2">{row.count}</td>
-              <td className="p-2">{row.daysToPay === null ? "Unavailable" : daysFormat.format(row.daysToPay)}</td>
-              <td className="p-2">{formatRelativeToDue(row.daysRelativeToDue)}</td>
+              {row.count === 0 ? (
+                <td colSpan={2} className="p-2 text-slate-600">No qualifying settlements</td>
+              ) : (
+                <>
+                  <td className="p-2">{row.daysToPay === null ? "Unavailable" : daysFormat.format(row.daysToPay)}</td>
+                  <td className="p-2">{formatRelativeToDue(row.daysRelativeToDue)}</td>
+                </>
+              )}
             </tr>
           ))}
         </tbody>
