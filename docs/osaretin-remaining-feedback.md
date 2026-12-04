@@ -1,30 +1,53 @@
 # Osaretin feedback checklist
 
-Baseline is released and reconciled `8fc0261`. Items were checked against Osaretin's original `Arrexia_Test_Feedback.docx` dated 25 October 2026.
+Reviewed against Osaretin's original `Arrexia_Test_Feedback.docx` dated 25 October 2026, Git history, and retained release evidence. The Dashboard Performance presentation is released and reconciled at `20290eba68354559dd2c74e46e207bdd738250bb` on `dpl_5opDBE4SAK1oWDg37LdcGd4guJU3`.
 
-| Items | Classification and next step |
+## Released
+
+| Feedback | Released behavior |
 | --- | --- |
-| #8 payment timing | Implemented locally. Client details show observed days to full payment and early/late timing beside contractual terms, by currency, with a 90-day workspace calendar window and qualifying invoice counts. |
-| #9 expected payment dates | Customer-reported invoice commitments are released. Internal estimates and bounded, per-currency weekly projected receipts are implemented locally. Contractual due dates, promises and estimates are separate. Projection excludes collection holds and caps hold checks at 50 per currency. |
-| #10 collection rate | Implemented locally. Overview shows the due-to-date collection rate beside the lifetime rate, with paid and issued amounts per currency for invoices due through the workspace business date. Paid value is capped per invoice. |
-| #11 DSO | Finance DSO is deferred pending authoritative data. Existing records cannot reliably reconstruct historical receivables or net credit sales for the same period. Performance shows observed Days to Pay and days relative to the due date by full-payment month and client, per currency, over a 90-day window. |
-| #12 aging summary | Added the requested AR Focus table for 1–30, 31–60 and 61+ days, with counts and overdue outstanding in the selected currency. |
-| #13 overdue clients | Amounts already display. Added shares of the full selected-currency overdue total. |
-| #14 status chart | Confirmed the chart uses full invoice values. Labeled the chart and series accordingly, and included overdue part-paid invoices in the overdue group. |
-| #15 payments line | Straight line and all month labels on the Performance chart. The chart scrolls within its own container when needed. |
-| #17 AI history | Implemented locally and verified in an isolated production-mode app. AI Assist shows internal 90-day recorded payment history for the invoice's workspace, customer and currency. Owners and admins can confirm one fixed customer-facing topic per draft. History, the topic selection and private collection data stay outside the model payload. The app inserts approved wording after validation and discards drafts if a hold appears during generation. Approval history and bank settlement verification remain outside scope. |
-| #19 tone | Four tones and neutral reminder fallbacks are live. The reconciliation disclaimer and Final Notice AI opening are corrected locally. Owners and admins can approve an optional requested payment date and manual follow-up for one draft. Approval history and automated follow-up are outside this scope. |
-| #22 payment records | Clarified the record-share KPI and separated payment dates from record creation timestamps. |
-| #23 phone | Restore the matching country dial prefix on legacy international numbers in client cards and invoice detail. Stored destinations are preserved. |
-| #24 balances | Keep total outstanding neutral and identify overdue clients with text. Selection checkboxes remain available. |
-| #25 imported terms | Prospective migration passed rollback-only PostgreSQL 17 fixture checks. Release application remains pending. Historical rows and conflicting dates are preserved. |
-| #26 timeline | Show when Arrexia recorded the invoice. A successful delivery log supplies send evidence. Historical issue dates stay in Invoice Details. |
-| #27 dates | Show the month as a word beside native invoice date controls. |
-| #28 IBAN | Validate structure and check digits when saving workspace payment settings. This does not verify an account exists. |
-| #30 Nigeria | Add Nigeria, Lagos and NGN in workspace settings. Preserve saved currency choices and reject missing or invalid submissions. Additional countries and currencies remain outside this batch. |
+| #1, #3, #4, #7 Collections workflow | Shared priorities across Collections, Action Center and AR Focus with currency separation. Action Center shows escalation and the recommended next action. Recent contact dates and next eligible reminder dates remain visible when invoices leave today's queue. |
+| #5, #6 Reminders and risk cues | Action Center explains that eligible reminders need manual sending when automation is off. Risk badges have focusable explanations. |
+| #8, #9, #11 Payment timing and forecast | Client history shows observed days to pay and timing relative to due dates. Invoices distinguish contractual dates, customer commitments and estimates. Performance groups observed payment speed by full-payment month and client and displays weekly projected receipts by currency. Finance DSO is tracked separately below. |
+| #10, #12, #13 Receivables reporting | Overview shows due-to-date and lifetime collection rates. AR Focus shows invoice counts and amounts in the 1–30, 31–60 and 61+ overdue bands, plus each top client's overdue amount and share of the currency total. |
+| #14, #15 Performance charts | Separate status views show counts or full invoice values before payments, with the currency labeled. The payments series uses straight segments with exact month and year in tooltips. Responsive ticks leave room between labels. |
+| #16 Reply routing | Customer replies use the verified workspace Reply-To path. |
+| #17, #18 Collections context | AI Assist shows factual internal 90-day payment history and supports owner/admin-confirmed fixed customer-facing topics. Private notes and topic selection stay out of the model payload. Private notes and collection holds are available internally. A hold blocks collection drafting and WhatsApp preparation and pauses reminders. |
+| #19, #20 Draft and reminder wording | Four AI tones, clearer Final Notice wording, and optional owner/admin-approved requested dates and manual follow-up per draft. Reminder templates use a contact greeting and configured payment instructions where available. Neutral automatic fallbacks are retained. |
+| #21, #22 Payments display | The Payments total wraps to show each currency in full. The effective-record KPI is labeled and the payment date is separate from record creation time. The separate 320px Action Center cash-summary overflow is also fixed. |
+| #23, #24 Client display | International dial prefixes are restored in the display without changing stored destinations. Total outstanding uses neutral styling and overdue status uses text. |
+| #25 Imported terms | The installed prospective import change snapshots applicable client terms for new invoices. Historical rows and conflicting dates keep their existing values. |
+| #26, #27 Invoice dates | The timeline identifies when Arrexia recorded the invoice and uses successful delivery evidence for send events. The issue date remains visible and native date inputs have readable month labels. |
+| #28, #29 Payment details | IBAN settings validate syntax and check digits. The public invoice uses the statement-descriptor label. |
+| #30 Nigeria and NGN | Nigeria, Lagos and NGN are supported in workspace settings. |
+| #31, #32 Readability | Removed the cited internal branding source notes and improved contrast for the reported forms, tables, previews and cards. |
 
-## Product decisions
+The retained USD snapshot reproduced 13 qualifying settlements, 416 issue-to-payment days and 26 signed days relative to due date. Insufficient history explained all $200,260 outside the weekly projection. No calculation defect surfaced. The screenshot's exact time and overwritten historical states remain unverified.
 
-- **Expected payment date.** Customer-reported commitments are recorded explicitly. Any future estimate needs its own label and evidence rules, separate from commitments and contractual due dates.
-- **Collection performance.** A fixed-horizon cohort measure remains a separate product decision. Overview reports lifetime and due-to-date rates alongside calendar-period receipts.
-- **Finance DSO.** A future release requires authoritative opening and closing trade receivables and net credit sales for the same 90 completed workspace-calendar days, per currency. The source must document completeness, credit-sale classification, and the effective treatment of credits, refunds, reversals, voids and corrections. With those inputs and positive net credit sales, calculate average opening and closing receivables divided by net credit sales, multiplied by 90.
+## Demonstrated defects
+
+No open UI or calculation defect was demonstrated in the reviewed feedback and retained evidence.
+
+## Optional product decision
+
+**#2 Risk tiers.** The original report observed that six of eight overdue GBP invoices and the only overdue USD invoice were labeled High. It asked for a more selective “do this first” signal without specifying a tier formula or cap. The routed Collections and AR Focus screens now label the former priority filters and cards by overdue age alone (1–14, 15–59, and 60+ days). The separate AR Focus aging report uses 1–30, 31–60, and 61+ days. The age/amount review cue still uses at least 60 overdue days **or** at least 5,000 outstanding in invoice currency. Collection queues group by currency, then sort by escalation, outstanding amount, overdue days, and invoice ID. Escalation requires at least 30 overdue days **and** at least 5,000 outstanding in invoice currency. These mechanics address the triage concern. There is no demonstrated defect or outstanding acceptance rule for tier distribution.
+
+If a more selective urgency label is wanted, the choice is to retain the current cues or add a separately defined, per-currency “act first” shortlist with an agreed size. Recommend retaining the released behavior unless user feedback shows the current queue and escalation cues are insufficient. [Aging filters](../lib/collections/overdueAging.ts) · [AR Focus](../app/%5BworkspaceId%5D/dashboard/_components/ArFocusView.tsx) · [Priority order](../lib/collections/priority.ts) · [Escalation rule](../lib/collections/portfolioSummary.ts)
+
+## Deliberate deferrals
+
+- **Finance DSO (#11).** Deferred until authoritative opening and closing trade receivables and net credit sales are available for the same 90 completed workspace-calendar days, per currency. The source must establish credit-sale classification, completeness and the effective treatment of credits, refunds, reversals, voids and corrections. With complete inputs and positive net credit sales, use average opening and closing receivables divided by net credit sales, multiplied by 90.
+- **Automatic tone and consequences (#19, #20).** Lateness-driven automatic wording, fees, service suspension and handover require a separate policy. Released dates and follow-up text are approved per draft.
+- **Historical invoice terms (#25).** Historical repair requires authoritative source records and separate review.
+- **Private AI inputs (#17).** Private notes remain internal. Approved fixed wording is the released path.
+
+## Optional enhancements
+
+- **#16 In-app replies.** An inbox or forwarding workflow can build on verified workspace Reply-To.
+- **#17, #19 Approval history.** Durable draft-approval auditing and bank settlement verification would be separate features.
+- **#30 Additional markets.** Review KES, GHS, ZAR and other requested country and currency coverage separately from the released Nigeria and NGN support.
+
+## Separate operational follow-up
+
+- **Cron execution observability.** Release evidence verifies the configured schedules and deployment targets. Run-level execution and failure visibility is a separate operational task.
+- **Email deliverability.** Verified workspace Reply-To and recorded send evidence cover routing and application behavior. Inbox placement and end-to-end delivery verification are separate operational tasks.
