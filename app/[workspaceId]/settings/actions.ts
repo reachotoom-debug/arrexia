@@ -414,7 +414,7 @@ export async function saveReminderSettings(
 export async function savePaymentSettings(
   workspaceId: string,
   values: unknown
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; fieldErrors?: Record<string, string[] | undefined> }> {
   try {
     await requireWorkspace(workspaceId);
 
@@ -447,9 +447,11 @@ export async function savePaymentSettings(
       // Payment details
       payment_bank_name: toNullable(parsed.paymentBankName ?? null),
       payment_bank_account_name: toNullable(parsed.paymentBankAccountName ?? null),
-      payment_bank_account_number: toNullable(parsed.paymentBankAccountNumber ?? null),
+      ...(parsed.paymentBankAccountNumber !== undefined && {
+        payment_bank_account_number: parsed.paymentBankAccountNumber,
+      }),
       payment_bank_swift: toNullable(parsed.paymentBankSwift ?? null),
-      payment_bank_iban: toNullable(parsed.paymentBankIban ?? null),
+      ...(parsed.paymentBankIban !== undefined && { payment_bank_iban: parsed.paymentBankIban }),
       payment_paypal_handle: toNullable(parsed.paymentPaypalHandle ?? null),
       payment_stripe_descriptor: toNullable(parsed.paymentStripeDescriptor ?? null),
       payment_other_instructions: toNullable(parsed.paymentOtherInstructions ?? null),
@@ -475,9 +477,11 @@ export async function savePaymentSettings(
   } catch (error) {
     // Handle Zod validation errors with a user-friendly message
     if (error instanceof ZodError) {
-      const issues = error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-      console.error("[Settings] savePaymentSettings validation error", error.issues);
-      return { success: false, error: `Validation failed: ${issues}` };
+      return {
+        success: false,
+        error: "Check the settings fields and try again.",
+        fieldErrors: error.flatten().fieldErrors,
+      };
     }
     console.error("[Settings] savePaymentSettings error:", error);
     return {

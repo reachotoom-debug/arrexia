@@ -139,12 +139,15 @@ export const paymentSettingsSchema = z.object({
   // Payment details (workspace-level)
   paymentBankName: optionalTextField(120, "Bank name must be at most 120 characters"),
   paymentBankAccountName: optionalTextField(120, "Account name must be at most 120 characters"),
-  paymentBankAccountNumber: optionalTextField(120, "Account number must be at most 120 characters"),
-  paymentBankSwift: optionalTextField(50, "SWIFT must be at most 50 characters"),
-  paymentBankIban: optionalTextField(60, "IBAN must be at most 60 characters")
-    .refine((value) => value === null || hasValidIbanChecksum(value), "Check the IBAN format and check digits"),
+  paymentBankAccountNumber: z.string().max(120, "Account number must be at most 120 characters")
+    .nullable().transform((value) => value?.trim() ? value : null).optional(),
+  paymentBankSwift: optionalTextField(50, "SWIFT / BIC must be at most 50 characters"),
+  paymentBankIban: z.string().max(60, "IBAN must be at most 60 characters")
+    .nullable().transform((value) => value?.trim() || null)
+    .refine((value) => value === null || hasValidIbanChecksum(value), "Check the IBAN format and check digits")
+    .optional(),
   paymentPaypalHandle: optionalTextField(200, "PayPal handle must be at most 200 characters"),
-  paymentStripeDescriptor: optionalTextField(200, "Stripe descriptor must be at most 200 characters"),
+  paymentStripeDescriptor: optionalTextField(200, "Statement descriptor must be at most 200 characters"),
   paymentOtherInstructions: optionalTextField(2000, "Instructions must be at most 2000 characters"),
 
   // Invoice thank-you text

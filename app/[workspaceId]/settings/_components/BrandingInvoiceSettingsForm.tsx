@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { z } from "zod";
 import { paymentSettingsSchema, type PaymentSettingsFormValues } from "@/lib/schemas/settings";
 import { savePaymentSettings } from "../actions";
 import { useRouter } from "next/navigation";
-import { useToast } from "@/components/ui/use-toast";
+import { Button } from "@/components/ui/button";
 import { ScrollTabStrip } from "@/components/layout/ScrollTabStrip";
 import { cn } from "@/lib/utils";
 import { SettingsCard } from "./SettingsCard";
@@ -29,14 +30,36 @@ const CURRENCIES = [
 ];
 
 type BrandTab = "invoice" | "payments" | "thankyou";
+type FormInput = z.input<typeof paymentSettingsSchema>;
+
+const bankFields = [
+  ["paymentBankName", "Bank name"],
+  ["paymentBankAccountName", "Bank account name"],
+  ["paymentBankAccountNumber", "Bank account number"],
+  ["paymentBankSwift", "SWIFT / BIC"],
+  ["paymentBankIban", "IBAN"],
+] as const;
+
+const secondaryFields = [
+  ["paymentPaypalHandle", "PayPal handle or email"],
+  ["paymentStripeDescriptor", "Statement descriptor"],
+] as const;
+
+const paymentFieldNames = [...bankFields, ...secondaryFields].map(([name]) => name);
+const inputClass = "w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600";
+const labelClass = "mb-1 block text-sm font-medium text-slate-700";
 
 export function BrandingInvoiceSettingsForm({
   workspaceId,
   settings,
 }: BrandingInvoiceSettingsFormProps) {
   const router = useRouter();
-  const { toast } = useToast();
   const [tab, setTab] = useState<BrandTab>("invoice");
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
+  const savedBank = useRef({
+    paymentBankIban: settings.paymentDetails.bankIban || "",
+    paymentBankAccountNumber: settings.paymentDetails.bankAccountNumber || "",
+  });
   const savedCurrency = settings.payments.defaultCurrency;
   const currencyOptions = CURRENCIES.some(({ value }) => value === savedCurrency)
     ? CURRENCIES
@@ -46,11 +69,19 @@ export function BrandingInvoiceSettingsForm({
     register,
     handleSubmit,
     setValue,
+    setError,
+    getValues,
     watch,
     formState: { errors, isSubmitting },
-  } = useForm<PaymentSettingsFormValues>({
+  } = useForm<FormInput, unknown, PaymentSettingsFormValues>({
     shouldUnregister: false,
-    resolver: zodResolver(paymentSettingsSchema) as any,
+    resolver: (values, context, options) => zodResolver(paymentSettingsSchema)({
+      ...values,
+      paymentBankIban: values.paymentBankIban === savedBank.current.paymentBankIban
+        ? undefined : values.paymentBankIban,
+      paymentBankAccountNumber: values.paymentBankAccountNumber === savedBank.current.paymentBankAccountNumber
+        ? undefined : values.paymentBankAccountNumber,
+    }, context, options),
     defaultValues: {
       defaultCurrency: savedCurrency,
 
@@ -77,31 +108,64 @@ export function BrandingInvoiceSettingsForm({
   });
 
   const onSubmit = async (values: PaymentSettingsFormValues) => {
-    const result = await savePaymentSettings(workspaceId, values);
+    const savedLabel = tab === "payments" ? "Payment details" : "Settings";
+    const submitted = getValues();
+    const result = await savePaymentSettings(workspaceId, values).catch(() => ({
+      success: false as const,
+      error: "Could not save changes. Try again.",
+      fieldErrors: undefined,
+    }));
     if (result.success) {
+      if (values.paymentBankIban !== undefined) savedBank.current.paymentBankIban = submitted.paymentBankIban ?? "";
+      if (values.paymentBankAccountNumber !== undefined) savedBank.current.paymentBankAccountNumber = submitted.paymentBankAccountNumber ?? "";
+      setFeedback({ error: false, text: `${savedLabel} saved.` });
       router.refresh();
-      toast({
-        title: "Settings saved",
-        description: "Branding and invoice settings updated successfully",
-      });
     } else {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: result.error || "Failed to update settings",
-      });
+      for (const name of [...paymentFieldNames, "paymentOtherInstructions"] as const) {
+        const message = result.fieldErrors?.[name]?.[0];
+        if (message) setError(name, { type: "server", message });
+      }
+      if ([...paymentFieldNames, "paymentOtherInstructions"].some((name) => result.fieldErrors?.[name]?.length)) {
+        setTab("payments");
+      }
+      setFeedback({ error: true, text: result.error || "Could not save changes. Try again." });
     }
   };
 
+  const renderPaymentField = ([name, label]: (typeof bankFields | typeof secondaryFields)[number]) => {
+    const error = errors[name]?.message;
+    const isIban = name === "paymentBankIban";
+    const description = [isIban && "payment-iban-help", error && `${name}-error`].filter(Boolean).join(" ");
+    return (
+      <div key={name} className="min-w-0">
+        <label htmlFor={name} className={labelClass}>{label}</label>
+        <input
+          id={name}
+          type="text"
+          {...register(name)}
+          aria-invalid={!!error}
+          aria-describedby={description || undefined}
+          className={inputClass}
+        />
+        {isIban && (
+          <p id="payment-iban-help" className="mt-1 text-xs text-slate-600">
+            We check the format and check digits. This does not verify account existence or ownership.
+          </p>
+        )}
+        {error && <p id={`${name}-error`} className="mt-1 text-xs text-red-600">{error}</p>}
+      </div>
+    );
+  };
+
   const saveFooter = (
-    <div className="flex justify-end">
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="rounded-lg bg-blue-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {isSubmitting ? "Saving..." : "Save Changes"}
-      </button>
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      <p role="status" className="text-sm text-slate-700">
+        {isSubmitting ? "Saving changes…" : feedback && !feedback.error ? feedback.text : null}
+      </p>
+      {feedback?.error && !isSubmitting && <p role="alert" className="text-sm text-red-600">{feedback.text}</p>}
+      <Button type="submit" disabled={isSubmitting}>
+        {isSubmitting ? "Saving…" : tab === "payments" ? "Save payment details" : "Save Changes"}
+      </Button>
     </div>
   );
 
@@ -114,7 +178,10 @@ export function BrandingInvoiceSettingsForm({
     );
 
   return (
-    <form onSubmit={handleSubmit(onSubmit as any)} className="w-full max-w-5xl space-y-6">
+    <form onSubmit={handleSubmit(onSubmit, (invalid) => {
+      if (paymentFieldNames.some((name) => invalid[name]) || invalid.paymentOtherInstructions) setTab("payments");
+      setFeedback({ error: true, text: "Check the settings fields and try again." });
+    })} className="w-full min-w-0 max-w-5xl space-y-6">
       <ScrollTabStrip aria-label="Branding and invoice sections">
         <button type="button" className={tabBtn(tab === "invoice")} onClick={() => setTab("invoice")}>
           Invoice & currency
@@ -219,93 +286,41 @@ export function BrandingInvoiceSettingsForm({
         )}
 
         {tab === "payments" && (
-        <div className="grid gap-6">
-          <h3 className="text-sm font-semibold text-slate-900">Payment details</h3>
-          <p className="text-xs text-slate-500">
-            Shown on invoices so clients know how to pay you.
-          </p>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="grid min-w-0 gap-6">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Bank name</label>
-              <input
-                type="text"
-                {...register("paymentBankName")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
+              <h3 className="text-sm font-semibold text-slate-900">Payment details</h3>
+              <p className="mt-1 text-sm text-slate-600">Shown on invoices so clients know how to pay you.</p>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Bank account name</label>
-              <input
-                type="text"
-                {...register("paymentBankAccountName")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Bank account number</label>
-              <input
-                type="text"
-                {...register("paymentBankAccountNumber")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">SWIFT</label>
-              <input
-                type="text"
-                {...register("paymentBankSwift")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-            <div>
-              <label htmlFor="payment-bank-iban" className="mb-1 block text-sm font-medium text-slate-700">IBAN</label>
-              <input
-                id="payment-bank-iban"
-                type="text"
-                {...register("paymentBankIban")}
-                aria-invalid={!!errors.paymentBankIban}
-                aria-describedby={errors.paymentBankIban ? "payment-bank-iban-error" : undefined}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
-              {errors.paymentBankIban && (
-                <p id="payment-bank-iban-error" role="alert" className="mt-1 text-xs text-red-600">
-                  {errors.paymentBankIban.message}
-                </p>
-              )}
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">PayPal handle/email</label>
-              <input
-                type="text"
-                {...register("paymentPaypalHandle")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">Stripe descriptor</label>
-              <input
-                type="text"
-                {...register("paymentStripeDescriptor")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="mb-1 block text-sm font-medium text-slate-700">
-                Other payment instructions
-              </label>
-              <textarea
-                rows={4}
-                {...register("paymentOtherInstructions")}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-transparent focus:ring-2 focus:ring-blue-600"
-                placeholder="Any additional instructions (e.g. reference to include, payment links, etc.)"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                Leave blank to use the default on invoices: &ldquo;Please complete
-                payment using the payment details above.&rdquo;
-              </p>
-            </div>
+            <fieldset className="min-w-0">
+              <legend className="mb-3 text-sm font-semibold text-slate-900">Bank details</legend>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {bankFields.map(renderPaymentField)}
+              </div>
+            </fieldset>
+            <fieldset className="min-w-0 border-t border-slate-200 pt-4">
+              <legend className="float-left mb-3 w-full text-sm font-semibold text-slate-900">Other payment details (optional)</legend>
+              <div className="clear-both grid grid-cols-1 gap-4 md:grid-cols-2">
+                {secondaryFields.map(renderPaymentField)}
+                <div className="min-w-0 md:col-span-2">
+                  <label htmlFor="paymentOtherInstructions" className={labelClass}>Other payment instructions</label>
+                  <textarea
+                    id="paymentOtherInstructions"
+                    rows={3}
+                    {...register("paymentOtherInstructions")}
+                    aria-invalid={!!errors.paymentOtherInstructions}
+                    aria-describedby={errors.paymentOtherInstructions ? "payment-instructions-error" : undefined}
+                    className={inputClass}
+                    placeholder="For example, a payment reference or link"
+                  />
+                  {errors.paymentOtherInstructions && (
+                    <p id="payment-instructions-error" className="mt-1 text-xs text-red-600">
+                      {errors.paymentOtherInstructions.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </fieldset>
           </div>
-        </div>
         )}
 
         {tab === "thankyou" && (
