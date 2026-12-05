@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useId, useTransition } from "react";
 import clsx from "clsx";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { resolveInternationalWhatsAppDigits } from "@/lib/whatsapp/buildWhatsAppClickToChatUrl";
@@ -25,6 +25,7 @@ type WhatsAppCollectionLinkProps = {
   /** Pre-resolved public invoice URL when available from server loaders. */
   publicInvoiceUrl?: string | null;
   variant?: "button" | "link";
+  showDisabledReason?: boolean;
 };
 
 function WhatsAppIcon({ className }: { className?: string }) {
@@ -55,8 +56,10 @@ export function WhatsAppCollectionLink({
   evaluationDate,
   publicInvoiceUrl,
   variant = "link",
+  showDisabledReason = false,
 }: WhatsAppCollectionLinkProps) {
   const [isPending, startTransition] = useTransition();
+  const reasonId = useId();
   const { toast } = useToast();
   const hasPhone = Boolean(resolveInternationalWhatsAppDigits(phone, clientCountry));
   const isDisabled = !hasPhone || isPending;
@@ -118,6 +121,7 @@ export function WhatsAppCollectionLink({
             onClick={handleClick}
             disabled={isDisabled}
             aria-label="WhatsApp"
+            aria-describedby={showDisabledReason && isDisabled ? reasonId : undefined}
             className={buttonClassName}
           >
             <WhatsAppIcon className="h-3.5 w-3.5 shrink-0" />
@@ -128,6 +132,9 @@ export function WhatsAppCollectionLink({
           <p>{tooltipText}</p>
         </TooltipContent>
       </Tooltip>
+      {showDisabledReason && isDisabled ? (
+        <span id={reasonId} className="basis-full text-xs text-slate-600">{tooltipText}</span>
+      ) : null}
     </TooltipProvider>
   );
 }

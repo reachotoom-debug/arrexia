@@ -393,11 +393,11 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
 
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs uppercase tracking-wide text-slate-400">
             Invoice
           </p>
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="wrap-anywhere text-2xl font-semibold text-slate-900">
             {invoice.invoice_number}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -645,7 +645,7 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
         <h2 className="text-sm font-semibold text-slate-700 mb-3">
           Line Items
         </h2>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Line items" className="overflow-x-auto">
           <table className="min-w-full table-auto text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -710,7 +710,7 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
             <p>No payments recorded for this invoice yet.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Payment history" className="overflow-x-auto">
             <table className="min-w-full table-auto text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -768,7 +768,7 @@ export default async function InvoicePage({ params, searchParams }: InvoicePageP
           <h2 className="text-sm font-semibold text-slate-700 mb-3">
             Delivery History
           </h2>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Delivery history" className="overflow-x-auto">
             <table className="min-w-full table-auto text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">

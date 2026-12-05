@@ -603,10 +603,12 @@ export default async function PaymentsPage({ params, searchParams }: PaymentsPag
     ? formatKpiMoneyTotals(paymentKpiSummary.totalAmountPaidByCurrency, workspaceDefaultCurrency)
     : { value: "Unavailable" };
   const paymentKpiGrid = (
-    <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mt-5 grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCard
         label="Total Payments"
         value={paymentKpiSummary?.totalPayments ?? "Unavailable"}
+        wrapValue
+        compact
         supportingText="Payments recorded"
         icon={CreditCard}
         iconClassName="text-blue-600"
@@ -615,7 +617,9 @@ export default async function PaymentsPage({ params, searchParams }: PaymentsPag
       <KpiCard
         label="Total Amount Paid"
         value={amountPaidLabel.value}
+        valueLines={amountPaidLabel.value.includes(" · ") ? amountPaidLabel.value.split(" · ") : undefined}
         wrapValue
+        compact
         valueTitle={amountPaidLabel.value}
         supportingText={amountPaidLabel.detail ?? "Net effective payments"}
         icon={DollarSign}
@@ -625,15 +629,20 @@ export default async function PaymentsPage({ params, searchParams }: PaymentsPag
       <KpiCard
         label="Unique Clients"
         value={paymentKpiSummary?.uniqueClients ?? "Unavailable"}
+        wrapValue
+        compact
         supportingText="Clients with effective payments"
         icon={Users}
         iconClassName="text-violet-600"
         iconContainerClassName="bg-violet-50"
       />
       <KpiCard
-        label="Payments Counted Toward Balances"
+        label="Effective payments"
         value={paymentKpiSummary?.successRateLabel ?? "Unavailable"}
-        supportingText="Share of active records marked completed or paid, including legacy records with no status"
+        wrapValue
+        compact
+        supportingText="Share of active payment records"
+        definition="Active records marked completed or paid, plus legacy records without a status, divided by all active payment records. This percentage counts records rather than money collected."
         icon={CheckCircle2}
         iconClassName="text-emerald-600"
         iconContainerClassName="bg-emerald-50"

@@ -63,6 +63,7 @@ export function CollectionActionCell({
       daysOverdue={daysOverdue}
       evaluationDate={evaluationDate}
       variant="link"
+      showDisabledReason
     />
   );
 
@@ -79,7 +80,7 @@ export function CollectionActionCell({
 
   if (execution.mode === "view_only") {
     return (
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {whatsAppLink}
         {aiAssist}
         <Link
@@ -88,6 +89,7 @@ export function CollectionActionCell({
         >
           View invoice
         </Link>
+        <p className="basis-full text-xs text-slate-600">No usable email for this action.</p>
       </div>
     );
   }
@@ -106,14 +108,15 @@ export function CollectionActionCell({
         };
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="inline-flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="inline-flex flex-wrap items-center gap-1">
         <SendReminderButton
           workspaceId={workspaceId}
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
           clientName={clientName}
           clientEmail={execution.clientEmail}
+          showDisabledReason
           {...sendProps}
         />
         <span className="text-sm font-medium text-slate-800">Email</span>

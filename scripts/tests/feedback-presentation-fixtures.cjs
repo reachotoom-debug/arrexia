@@ -122,7 +122,7 @@ function fixtures() {
     invoice: h(InvoiceForm,{mode:'create',clients:[{id:'synthetic',name:'Synthetic client'}],workspaceId:'synthetic',defaultIssueDate:'2026-10-25',onSubmit:unavailable}),
     brand: h(BrandPreview,{fallbackWorkspaceName:'Synthetic Northbeam'}),
     public: h(PublicInvoiceView,{invoice:publicInvoice}),
-    actions: h(DailyActionCenterView,{workspaceId:'synthetic',data:actionData,greeting:'25 October 2026',pagination:{currentPage:1,totalPages:1,totalItems:9,pageSize:10}}),
+    actions: h(DailyActionCenterView,{workspaceId:'synthetic',data:actionData,holds:Object.fromEntries(actionData.collectionActions.map(({id})=>[id,'clear'])),greeting:'25 October 2026',pagination:{currentPage:1,totalPages:1,totalItems:9,pageSize:10}}),
     search: h(PaymentsSearchInput,{initialQ:'Synthetic payment',workspaceId:'synthetic'}),
     priorities: h(InvoicesTable,{workspaceId:'synthetic',searchParams:{},invoices:[
       {id:'synthetic-high',invoice_number:'INV-0111',client_name:'Synthetic Cedar',displayStatusNormalized:'overdue',issue_date:'2026-09-01',due_date:'2026-10-16',total:9000,totalPaid:3000,outstanding:6000,currency:'GBP',risk:'high',overdueDays:9,archived_at:null},

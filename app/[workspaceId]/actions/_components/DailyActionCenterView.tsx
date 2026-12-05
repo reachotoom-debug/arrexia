@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Fragment } from "react";
-import { InvoiceRiskBadge } from "@/components/invoices/InvoiceRiskBadge";
 import { COLLECTION_ORDER_DESCRIPTION, collectionRecommendation } from "@/lib/collections/priority";
 import { RecentlyContacted } from "./RecentlyContacted";
 import {
@@ -13,7 +12,6 @@ import {
 import { clsx } from "clsx";
 import { formatMoney } from "@/lib/utils/format-money";
 import { formatDateOnlyField } from "@/lib/datetime/formatDateTime";
-import { milestoneReasonLabel } from "@/lib/actions/collectionActivity";
 import {
   CAUGHT_UP_ACTIONS_EMPTY,
   FIRST_RUN_ACTIONS_EMPTY,
@@ -65,7 +63,7 @@ function reasonLabel(reason: ActionReason): string {
     case "newly_overdue":
       return "Newly overdue";
     case "aging_milestone":
-      return milestoneReasonLabel(reason.milestoneDays);
+      return "Aging milestone";
   }
 }
 
@@ -161,6 +159,20 @@ export function DailyActionCenterView({
 }: DailyActionCenterViewProps) {
   const { summary, collectionActions, businessName } = data;
   const priorityOffset = (pagination.currentPage - 1) * pagination.pageSize;
+  const automationStatus = (
+    <p role="status" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+      {data.automationEnabled === false
+        ? summary.remindersDueCount === 0
+          ? "Automation is off. No reminders are eligible today."
+          : "Automation is off. Review eligible reminders and send them individually."
+        : data.automationEnabled === true
+          ? "Automation is on. Eligible reminders are checked again before sending."
+          : "Automation status is unavailable. Check reminder settings before relying on automatic sending."}{" "}
+      <Link href={`/${workspaceId}/settings?section=reminders`} className="font-medium text-blue-600 hover:underline">
+        Reminder settings
+      </Link>
+    </p>
+  );
 
   if (summary.actionsTodayCount === 0) {
     const onboardingSignals = {
@@ -194,6 +206,7 @@ export function DailyActionCenterView({
             Here&apos;s what needs your attention today.
           </p>
         </header>
+        {automationStatus}
         <EmptyState
           title={emptyCopy.title}
           message={emptyCopy.message}
@@ -237,16 +250,12 @@ export function DailyActionCenterView({
         <h2 className="sr-only">Collection summary</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <SummaryMetric
-            label="Actions today"
+            label="Queued invoices"
             value={String(summary.actionsTodayCount)}
             icon={ListChecks}
             iconClassName="text-blue-600"
             iconBackgroundClassName="bg-blue-50"
-            detail={
-              summary.actionsTodayCount === 1
-                ? "Invoice requires action"
-                : "Invoices require action"
-            }
+            detail="Includes invoices to review"
           />
           <SummaryMetric
             label="Eligible reminders"
@@ -254,20 +263,20 @@ export function DailyActionCenterView({
             icon={BellRing}
             iconClassName="text-violet-600"
             iconBackgroundClassName="bg-violet-50"
-            detail="Eligibility does not mean scheduled or sent"
+            detail="Eligibility does not confirm sending"
           />
           <SummaryMetric
-            label="Age/amount review: clients"
+            label="Clients for review"
             value={String(summary.highRiskCustomerCount)}
             icon={ShieldAlert}
             iconClassName="text-rose-600"
             iconBackgroundClassName="bg-rose-50"
             detail={
-              "Overdue ≥60 days or ≥5,000 outstanding in invoice currency"
+              "60+ days overdue or 5,000+ outstanding in invoice currency"
             }
           />
           <SummaryMetric
-            label="Cash requiring attention"
+            label="Queue balance"
             value={cashAttention.value}
             icon={DollarSign}
             iconClassName="text-amber-600"
@@ -278,16 +287,7 @@ export function DailyActionCenterView({
         </div>
       </section>
 
-      <p className="text-sm text-slate-600">
-        {data.automationEnabled === false
-          ? `Automation is off. ${summary.remindersDueCount} eligible reminder${summary.remindersDueCount === 1 ? " requires" : "s require"} manual action. Review and send individually.`
-          : data.automationEnabled === true
-            ? "Automation is on. Eligible reminders are checked again before sending; eligibility does not guarantee delivery."
-            : "Automation status is unavailable. Check reminder settings before relying on automatic sending."}{" "}
-        <Link href={`/${workspaceId}/settings?section=reminders`} className="font-medium text-blue-600 hover:underline">
-          Reminder settings
-        </Link>
-      </p>
+      {automationStatus}
 
       <section
         aria-label="Prioritized collection work queue"
@@ -296,12 +296,13 @@ export function DailyActionCenterView({
         <div className="border-b border-slate-200 px-4 py-2.5 sm:px-5">
           <h2 className="text-sm font-semibold text-slate-900">Prioritized work queue</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            {COLLECTION_ORDER_DESCRIPTION} Only today&apos;s actionable invoices are shown.
+            {COLLECTION_ORDER_DESCRIPTION} Counts and ranks include rows on hold or with an unavailable hold status. Open the invoice to review those rows.
           </p>
         </div>
         <HorizontalScrollArea
           className="w-full min-w-0"
           viewportClassName="overflow-x-auto scrollbar-thin scrollbar-transparent"
+          viewportLabel="Collection work queue"
         >
           <div className={TABLE_MIN_WIDTH_INNER}>
             <table className={TABLE_BASE}>
@@ -310,14 +311,11 @@ export function DailyActionCenterView({
                   <th className={`${TABLE_TH} py-2 whitespace-nowrap`}>Priority</th>
                   <th className={`min-w-[10rem] ${TABLE_TH} py-2 text-left`}>Client / Invoice</th>
                   <th className={`${TABLE_TH} py-2 whitespace-nowrap text-left`}>Why now</th>
-                  <th className={`hidden md:table-cell ${TABLE_TH} py-2 whitespace-nowrap text-left`}>
-                    Due / Aging
+                  <th className={`${TABLE_TH} py-2 whitespace-nowrap text-left`}>
+                    Due / overdue
                   </th>
                   <th className={clsx(TABLE_TH, TABLE_TH_RIGHT, "py-2 whitespace-nowrap")}>
                     Outstanding
-                  </th>
-                  <th className={`hidden lg:table-cell ${TABLE_TH} py-2 text-left`}>
-                    Recommended
                   </th>
                   <th className={`${TABLE_TH} py-2 whitespace-nowrap text-left min-w-[11rem]`}>
                     Actions
@@ -325,22 +323,19 @@ export function DailyActionCenterView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {collectionActions.map((item, index) => (
+                {collectionActions.map((item, index) => {
+                  const collectionAvailable = holds[item.id] === "clear";
+                  const escalation = collectionAvailable ? collectionRecommendation(item.overdueDays, item.outstanding) : null;
+                  return (
                   <Fragment key={item.id}>
                   {(index === 0 || item.currency !== collectionActions[index - 1].currency) && (
-                    <tr className="bg-slate-50"><th colSpan={7} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold text-slate-700">{item.currency || "Currency not specified"}</th></tr>
+                    <tr className="bg-slate-50"><th colSpan={6} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold text-slate-700">{item.currency || "Currency not specified"}</th></tr>
                   )}
                   <tr className={clsx(TABLE_ROW, "align-top")}>
                     <td className={`${TABLE_TD} py-2.5 text-sm whitespace-nowrap`}>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-medium tabular-nums text-slate-700">
-                          #{item.priorityWithinCurrency ?? priorityOffset + index + 1}
-                        </span>
-                        <InvoiceRiskBadge overdueDays={item.overdueDays} outstanding={item.outstanding} isOverdue={item.overdueDays > 0} />
-                        {holds[item.id] === "clear" && collectionRecommendation(item.overdueDays, item.outstanding) ? (
-                          <span className="text-xs font-semibold text-red-800" title={collectionRecommendation(item.overdueDays, item.outstanding)!}>Escalate</span>
-                        ) : null}
-                      </div>
+                      <span className="font-medium tabular-nums text-slate-700">
+                        #{item.priorityWithinCurrency ?? priorityOffset + index + 1}
+                      </span>
                     </td>
                     <td className={clsx(TABLE_TD, TABLE_CELL_TEXT_COL, "py-2.5 text-sm")}>
                       <div className="font-medium text-slate-900 break-words">
@@ -360,7 +355,7 @@ export function DailyActionCenterView({
                     </td>
                     <td className={`${TABLE_TD} py-2.5`}>
                       <div className="flex flex-wrap gap-1 max-w-[14rem]">
-                        {holds[item.id] === "clear" && item.reasons.map((reason) => (
+                        {collectionAvailable && item.reasons.map((reason) => (
                           <span
                             key={`${reason.type}-${
                               reason.type === "aging_milestone" ? reason.milestoneDays : "base"
@@ -374,10 +369,19 @@ export function DailyActionCenterView({
                           </span>
                         ))}
                       </div>
+                      {escalation ? (
+                        <details className="mt-1 max-w-52 text-xs text-slate-700">
+                          <summary className="w-fit cursor-pointer font-semibold text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2">
+                            Escalate
+                          </summary>
+                          <p className="mt-1">{escalation}</p>
+                        </details>
+                      ) : collectionAvailable && item.recommendedAction ? (
+                        <p className="mt-1 text-xs text-slate-700">{item.recommendedAction}</p>
+                      ) : null}
                     </td>
                     <td
                       className={clsx(
-                        "hidden md:table-cell",
                         TABLE_TD,
                         "py-2.5 text-sm text-slate-700 whitespace-nowrap"
                       )}
@@ -398,18 +402,16 @@ export function DailyActionCenterView({
                     >
                       {formatMoney(item.outstanding, item.currency ?? "USD")}
                     </td>
-                    <td
-                      className={clsx(
-                        "hidden lg:table-cell",
-                        TABLE_TD,
-                        "py-2.5 text-sm font-medium text-slate-800 max-w-[10rem]"
-                      )}
-                    >
-                      {holds[item.id] === "clear" ? item.recommendedAction ?? "—" : "—"}
-                    </td>
-                    <td className={clsx(TABLE_TD, "py-2.5 text-sm whitespace-nowrap")}>
-                      {holds[item.id] !== "clear" ? (
-                        <span className="font-medium text-amber-800">{collectionHoldLabel(holds[item.id])}</span>
+                    <td className={clsx(TABLE_TD, "py-2.5 text-sm")}>
+                      {!collectionAvailable ? (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-amber-800">
+                            {collectionHoldLabel(holds[item.id])}. Collection actions paused.
+                          </p>
+                          <Link href={`/${workspaceId}/invoices/${item.id}`} className="font-medium text-blue-700 hover:underline">
+                            View invoice
+                          </Link>
+                        </div>
                       ) : item.execution ? (
                         <CollectionActionCell
                           workspaceId={workspaceId}
@@ -431,7 +433,8 @@ export function DailyActionCenterView({
                     </td>
                   </tr>
                   </Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

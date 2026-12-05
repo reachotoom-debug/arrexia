@@ -6,12 +6,14 @@ interface HorizontalScrollAreaProps {
   children: React.ReactNode;
   className?: string;
   viewportClassName?: string;
+  viewportLabel?: string;
 }
 
 export function HorizontalScrollArea({
   children,
   className = "",
   viewportClassName = "",
+  viewportLabel,
 }: HorizontalScrollAreaProps) {
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const [showLeft, setShowLeft] = React.useState(false);
@@ -49,6 +51,9 @@ export function HorizontalScrollArea({
       <div
         ref={viewportRef}
         onScroll={updateFades}
+        tabIndex={viewportLabel ? 0 : undefined}
+        role={viewportLabel ? "region" : undefined}
+        aria-label={viewportLabel}
         className={`overflow-x-auto scrollbar-thin scrollbar-transparent ${viewportClassName}`}
       >
         {children}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useId, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Send, Loader2, CheckCircle2 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -19,6 +19,7 @@ type SendReminderButtonProps = {
   scheduledDate?: string | null;
   /** When true, shows visible "Email" label beside the send icon. */
   showEmailLabel?: boolean;
+  showDisabledReason?: boolean;
 };
 
 type ButtonStatus = "idle" | "loading" | "sent" | "skipped";
@@ -33,7 +34,9 @@ export function SendReminderButton({
   ruleId,
   scheduledDate,
   showEmailLabel = false,
+  showDisabledReason = false,
 }: SendReminderButtonProps) {
+  const reasonId = useId();
   const [status, setStatus] = useState<ButtonStatus>("idle");
   const [skipReason, setSkipReason] = useState<string | null>(null);
   const router = useRouter();
@@ -152,6 +155,7 @@ export function SendReminderButton({
               onClick={handleClick}
               disabled={isDisabled}
               aria-label={"Send email now (sends immediately)"}
+              aria-describedby={showDisabledReason && isDisabled ? reasonId : undefined}
               className={
                 status === "sent"
                   ? "h-8 px-2"
@@ -182,6 +186,9 @@ export function SendReminderButton({
           <p>{tooltipText}</p>
         </TooltipContent>
       </Tooltip>
+      {showDisabledReason && isDisabled ? (
+        <span id={reasonId} role="status" className="grow basis-full text-xs text-slate-600">{tooltipText}</span>
+      ) : null}
     </TooltipProvider>
   );
 }

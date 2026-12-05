@@ -298,13 +298,13 @@ export function WorkspaceShell({
   };
 
   return (
-    <div className="flex h-screen min-h-0 w-full min-w-0 flex-col overflow-x-hidden lg:flex-row">
+    <div className="flex h-dvh min-h-0 w-full min-w-0 flex-col md:flex-row">
       {/* Tablet (768–1023): icon rail; Desktop (≥1024): full sidebar */}
-      <aside className="relative z-0 hidden h-screen min-h-0 w-[4.25rem] shrink-0 flex-col overflow-hidden border-r bg-white md:flex lg:w-56">
+      <aside className="relative z-0 hidden min-h-0 w-[4.25rem] shrink-0 flex-col border-r bg-white md:flex lg:w-56">
         <WorkspaceSidebarPanel {...sidebarProps} variant="rail" />
       </aside>
 
-      <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-hidden">
+      <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 md:hidden">
           <button
             type="button"
@@ -317,7 +317,8 @@ export function WorkspaceShell({
           <ArrexiaLogo variant="icon" height={48} className="h-12 w-12 shrink-0" />
         </header>
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-slate-50">
+        {/* Keep positioned descendants, including sr-only form labels, inside the scrollport. */}
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-slate-50">
           <PageContainer variant={getPageContainerVariant(pathname)}>
             {children}
           </PageContainer>
@@ -335,12 +336,13 @@ export function WorkspaceShell({
 
       <aside
         className={[
-          "fixed inset-y-0 left-0 z-50 flex h-screen min-h-0 w-56 flex-col overflow-x-hidden border-r bg-white transition-transform duration-200 ease-out md:hidden",
+          "fixed inset-y-0 left-0 z-50 flex h-dvh min-h-0 w-56 flex-col border-r bg-white transition-transform duration-200 ease-out md:hidden",
           mobileNavOpen
             ? "translate-x-0"
             : "-translate-x-full pointer-events-none",
         ].join(" ")}
         aria-hidden={!mobileNavOpen}
+        inert={!mobileNavOpen}
       >
         <WorkspaceSidebarPanel
           {...sidebarProps}

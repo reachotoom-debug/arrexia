@@ -6,10 +6,33 @@ test('payment total can wrap without changing separate currency amounts', () => 
   assert.match(html,/57,100\.00/); assert.match(html,/12,000\.00/);
   assert.doesNotMatch(html,/class="[^"]*truncate/);
 });
+test('payment definition is a native disclosure below the KPI value', () => {
+  const { KpiCard } = load('components/KpiCard.tsx');
+  const { CreditCard } = require('lucide-react');
+  const html = render(h(KpiCard, {
+    label: 'Effective payments', value: '83.3%', wrapValue: true,
+    supportingText: 'Share of active payment records', definition: 'Six active records make up the denominator.',
+    icon: CreditCard, iconClassName: '', iconContainerClassName: '',
+  }));
+  assert.match(html, /83\.3%.*Share of active payment records.*<details[^>]*><summary[^>]*>How it’s counted<\/summary>/);
+  assert.doesNotMatch(html, /<details[^>]*\bopen(?:=|>)/);
+});
+test('Action Center keeps the held rank and invoice link while explaining paused actions', () => {
+  const { DailyActionCenterView } = load('app/[workspaceId]/actions/_components/DailyActionCenterView.tsx');
+  const [item] = actionData.collectionActions;
+  const html = render(h(DailyActionCenterView, {
+    workspaceId: 'synthetic', data: { ...actionData, collectionActions: [item] }, holds: { [item.id]: 'held' },
+    greeting: 'Hello', pagination: { currentPage: 1, totalPages: 1, totalItems: 1, pageSize: 10 },
+  }));
+  assert.match(html, /Counts and ranks include rows on hold/);
+  assert.match(html, /#1<\/span>/);
+  assert.match(html, /Collection hold\. Collection actions paused\.<\/p><a[^>]*>View invoice<\/a>/);
+  assert.doesNotMatch(html, /Actions disabled in fixture|Only today/);
+});
 test('automation copy distinguishes eligibility from scheduling in off, on and unknown states', () => {
   const { DailyActionCenterView } = load('app/[workspaceId]/actions/_components/DailyActionCenterView.tsx');
   for (const enabled of [false,true,null]) {
-    const html = render(h(DailyActionCenterView,{workspaceId:'synthetic',data:{...actionData,automationEnabled:enabled},greeting:'Hello',pagination:{currentPage:1,totalPages:1,totalItems:9,pageSize:10}}));
+    const html = render(h(DailyActionCenterView,{workspaceId:'synthetic',data:{...actionData,automationEnabled:enabled},holds:Object.fromEntries(actionData.collectionActions.map(({id})=>[id,'clear'])),greeting:'Hello',pagination:{currentPage:1,totalPages:1,totalItems:9,pageSize:10}}));
     assert.match(html,/Eligible reminders/); assert.doesNotMatch(html,/Scheduled reminders due|Reminders ready/);
     assert.match(html, enabled===false ? /Automation is off/ : enabled===true ? /Automation is on/ : /Automation status is unavailable/);
     assert.match(html,/9/);
