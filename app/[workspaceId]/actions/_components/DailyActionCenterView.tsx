@@ -302,10 +302,10 @@ export function DailyActionCenterView({
               <colgroup>
                 <col className="w-[8%]" />
                 <col className="w-[26%]" />
-                <col className="w-[16%]" />
-                <col className="w-[15%]" />
-                <col className="w-[17%]" />
-                <col className="w-[18%]" />
+                <col className="w-[12.5%]" />
+                <col className="w-[12.5%]" />
+                <col className="w-[12.5%]" />
+                <col className="w-[28.5%]" />
               </colgroup>
               <thead className="bg-slate-50/80">
                 <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -355,7 +355,7 @@ export function DailyActionCenterView({
                       )}
                     </td>
                     <td className={queueCell}>
-                      <div className="flex flex-wrap gap-1 max-w-[14rem]">
+                      <div className="flex flex-wrap gap-1">
                         {collectionAvailable && item.reasons.map((reason) => (
                           <span
                             key={`${reason.type}-${
@@ -371,7 +371,7 @@ export function DailyActionCenterView({
                         ))}
                       </div>
                       {escalation ? (
-                        <details className="mt-1 max-w-52 text-xs text-slate-700">
+                        <details className="mt-1 text-xs text-slate-700">
                           <summary className="w-fit cursor-pointer font-semibold text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2">
                             Escalate
                           </summary>
@@ -384,7 +384,7 @@ export function DailyActionCenterView({
                     <td
                       className={clsx(
                         queueCell,
-                        "text-slate-700 whitespace-nowrap"
+                        "text-slate-700"
                       )}
                     >
                       <div>{formatDateOnlyField(item.dueDate)}</div>

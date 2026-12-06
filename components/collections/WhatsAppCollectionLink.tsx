@@ -26,6 +26,7 @@ type WhatsAppCollectionLinkProps = {
   publicInvoiceUrl?: string | null;
   variant?: "button" | "link";
   showDisabledReason?: boolean;
+  disabledReasonLayout?: "stacked" | "action-grid";
 };
 
 function WhatsAppIcon({ className }: { className?: string }) {
@@ -57,6 +58,7 @@ export function WhatsAppCollectionLink({
   publicInvoiceUrl,
   variant = "link",
   showDisabledReason = false,
+  disabledReasonLayout = "stacked",
 }: WhatsAppCollectionLinkProps) {
   const [isPending, startTransition] = useTransition();
   const reasonId = useId();
@@ -136,10 +138,10 @@ export function WhatsAppCollectionLink({
   );
 
   return showDisabledReason ? (
-    <span className="inline-flex flex-col items-start">
+    <span className={disabledReasonLayout === "action-grid" ? "contents" : "inline-flex flex-col items-start"}>
       {button}
       {isDisabled ? (
-        <span id={reasonId} className="text-xs text-slate-600">
+        <span id={reasonId} className={clsx("text-xs text-slate-600", disabledReasonLayout === "action-grid" && "order-last col-span-full")}>
           {hasPhone ? tooltipText : "No usable number"}
         </span>
       ) : null}

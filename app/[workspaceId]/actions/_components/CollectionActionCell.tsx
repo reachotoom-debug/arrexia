@@ -23,6 +23,8 @@ type CollectionActionCellProps = {
   execution: CollectionActionExecution;
 };
 
+const actionGrid = "grid grid-cols-[repeat(2,max-content)] items-start gap-x-2 gap-y-1 @min-[17rem]:grid-cols-[repeat(4,max-content)]";
+
 export function CollectionActionCell({
   workspaceId,
   canApproveFinalNotice,
@@ -64,6 +66,7 @@ export function CollectionActionCell({
       evaluationDate={evaluationDate}
       variant="link"
       showDisabledReason
+      disabledReasonLayout="action-grid"
     />
   );
 
@@ -80,16 +83,18 @@ export function CollectionActionCell({
 
   if (execution.mode === "view_only") {
     return (
-      <div className="flex max-w-48 flex-wrap items-start gap-x-2 gap-y-1">
-        {whatsAppLink}
-        {aiAssist}
-        <Link
-          href={`/${workspaceId}/invoices/${invoiceId}`}
-          className="text-sm font-medium text-blue-600 hover:underline"
-        >
-          View invoice
-        </Link>
-        <p className="basis-full text-xs text-slate-600">No usable email for this action.</p>
+      <div className="@container">
+        <div className={actionGrid}>
+          {whatsAppLink}
+          {aiAssist}
+          <Link
+            href={`/${workspaceId}/invoices/${invoiceId}`}
+            className="text-sm font-medium text-blue-600 hover:underline"
+          >
+            View invoice
+          </Link>
+          <p className="order-last col-span-full text-xs text-slate-600">No usable email for this action.</p>
+        </div>
       </div>
     );
   }
@@ -108,22 +113,24 @@ export function CollectionActionCell({
         };
 
   return (
-    <div className="flex max-w-48 flex-wrap items-start gap-x-2 gap-y-1">
-      <div className="inline-flex flex-wrap items-center gap-1">
-        <SendReminderButton
-          workspaceId={workspaceId}
-          invoiceId={invoiceId}
-          invoiceNumber={invoiceNumber}
-          clientName={clientName}
-          clientEmail={execution.clientEmail}
-          showDisabledReason
-          {...sendProps}
-        />
-        <span className="text-sm font-medium text-slate-800">Email</span>
+    <div className="@container">
+      <div className={actionGrid}>
+        <div className="inline-flex items-start gap-1">
+          <SendReminderButton
+            workspaceId={workspaceId}
+            invoiceId={invoiceId}
+            invoiceNumber={invoiceNumber}
+            clientName={clientName}
+            clientEmail={execution.clientEmail}
+            showDisabledReason
+            {...sendProps}
+          />
+          <span className="text-sm font-medium text-slate-800">Email</span>
+        </div>
+        {whatsAppLink}
+        {aiAssist}
+        {viewLink}
       </div>
-      {whatsAppLink}
-      {aiAssist}
-      {viewLink}
     </div>
   );
 }
