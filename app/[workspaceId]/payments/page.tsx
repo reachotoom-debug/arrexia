@@ -603,7 +603,7 @@ export default async function PaymentsPage({ params, searchParams }: PaymentsPag
     ? formatKpiMoneyTotals(paymentKpiSummary.totalAmountPaidByCurrency, workspaceDefaultCurrency)
     : { value: "Unavailable" };
   const paymentKpiGrid = (
-    <div className="mt-5 grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mt-5 grid min-w-0 grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCard
         label="Total Payments"
         value={paymentKpiSummary?.totalPayments ?? "Unavailable"}
