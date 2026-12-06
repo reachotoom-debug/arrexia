@@ -80,7 +80,7 @@ export function CollectionActionCell({
 
   if (execution.mode === "view_only") {
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex max-w-48 flex-wrap items-start gap-x-2 gap-y-1">
         {whatsAppLink}
         {aiAssist}
         <Link
@@ -108,7 +108,7 @@ export function CollectionActionCell({
         };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex max-w-48 flex-wrap items-start gap-x-2 gap-y-1">
       <div className="inline-flex flex-wrap items-center gap-1">
         <SendReminderButton
           workspaceId={workspaceId}

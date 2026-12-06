@@ -25,16 +25,7 @@ import {
 import { EmptyState } from "@/components/ui/state";
 import { PaginationBar } from "@/components/PaginationBar";
 import { HorizontalScrollArea } from "@/components/table/HorizontalScrollArea";
-import {
-  TABLE_BASE,
-  TABLE_CELL_TEXT_COL,
-  TABLE_MIN_WIDTH_INNER,
-  TABLE_ROW,
-  TABLE_TD,
-  TABLE_TD_RIGHT,
-  TABLE_TH,
-  TABLE_TH_RIGHT,
-} from "@/components/table/tableShell";
+import { TABLE_ROW } from "@/components/table/tableShell";
 import { CollectionActionCell } from "./CollectionActionCell";
 import { PaymentCommitmentSummary } from "@/components/collections/PaymentCommitmentSummary";
 import type { CommitmentSummary } from "@/lib/collections/paymentCommitments";
@@ -55,6 +46,9 @@ type DailyActionCenterViewProps = {
   pagination: DailyActionCenterPagination;
   queryParams?: Record<string, string | string[] | undefined>;
 };
+
+const queueHeader = "px-4 py-2 text-left";
+const queueCell = "px-4 py-2.5 align-top";
 
 function reasonLabel(reason: ActionReason): string {
   switch (reason.type) {
@@ -304,20 +298,27 @@ export function DailyActionCenterView({
           viewportClassName="overflow-x-auto scrollbar-thin scrollbar-transparent"
           viewportLabel="Collection work queue"
         >
-          <div className={TABLE_MIN_WIDTH_INNER}>
-            <table className={TABLE_BASE}>
+            <table className="w-full min-w-[60rem] table-fixed text-sm leading-5">
+              <colgroup>
+                <col className="w-[8%]" />
+                <col className="w-[26%]" />
+                <col className="w-[16%]" />
+                <col className="w-[15%]" />
+                <col className="w-[17%]" />
+                <col className="w-[18%]" />
+              </colgroup>
               <thead className="bg-slate-50/80">
-                <tr className="border-b border-slate-100 text-[11px] font-medium uppercase tracking-wide text-slate-500">
-                  <th className={`${TABLE_TH} py-2 whitespace-nowrap`}>Priority</th>
-                  <th className={`min-w-[10rem] ${TABLE_TH} py-2 text-left`}>Client / Invoice</th>
-                  <th className={`${TABLE_TH} py-2 whitespace-nowrap text-left`}>Why now</th>
-                  <th className={`${TABLE_TH} py-2 whitespace-nowrap text-left`}>
+                <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="px-3 py-2 text-left">Priority</th>
+                  <th className={queueHeader}>Client / Invoice</th>
+                  <th className={queueHeader}>Why now</th>
+                  <th className={queueHeader}>
                     Due / overdue
                   </th>
-                  <th className={clsx(TABLE_TH, TABLE_TH_RIGHT, "py-2 whitespace-nowrap")}>
+                  <th className="px-4 py-2 text-right">
                     Outstanding
                   </th>
-                  <th className={`${TABLE_TH} py-2 whitespace-nowrap text-left min-w-[11rem]`}>
+                  <th className={queueHeader}>
                     Actions
                   </th>
                 </tr>
@@ -332,13 +333,13 @@ export function DailyActionCenterView({
                     <tr className="bg-slate-50"><th colSpan={6} scope="rowgroup" className="px-4 py-2 text-left text-xs font-semibold text-slate-700">{item.currency || "Currency not specified"}</th></tr>
                   )}
                   <tr className={clsx(TABLE_ROW, "align-top")}>
-                    <td className={`${TABLE_TD} py-2.5 text-sm whitespace-nowrap`}>
+                    <td className="px-3 py-2.5 align-top whitespace-nowrap">
                       <span className="font-medium tabular-nums text-slate-700">
                         #{item.priorityWithinCurrency ?? priorityOffset + index + 1}
                       </span>
                     </td>
-                    <td className={clsx(TABLE_TD, TABLE_CELL_TEXT_COL, "py-2.5 text-sm")}>
-                      <div className="font-medium text-slate-900 break-words">
+                    <td className={clsx(queueCell, "wrap-anywhere")}>
+                      <div className="font-medium text-slate-900">
                         {item.clientName ?? "—"}
                       </div>
                       <Link
@@ -353,7 +354,7 @@ export function DailyActionCenterView({
                         </div>
                       )}
                     </td>
-                    <td className={`${TABLE_TD} py-2.5`}>
+                    <td className={queueCell}>
                       <div className="flex flex-wrap gap-1 max-w-[14rem]">
                         {collectionAvailable && item.reasons.map((reason) => (
                           <span
@@ -382,8 +383,8 @@ export function DailyActionCenterView({
                     </td>
                     <td
                       className={clsx(
-                        TABLE_TD,
-                        "py-2.5 text-sm text-slate-700 whitespace-nowrap"
+                        queueCell,
+                        "text-slate-700 whitespace-nowrap"
                       )}
                     >
                       <div>{formatDateOnlyField(item.dueDate)}</div>
@@ -395,14 +396,13 @@ export function DailyActionCenterView({
                     </td>
                     <td
                       className={clsx(
-                        TABLE_TD,
-                        TABLE_TD_RIGHT,
-                        "py-2.5 text-sm font-semibold tabular-nums text-slate-900 whitespace-nowrap"
+                        queueCell,
+                        "wrap-anywhere text-right font-semibold tabular-nums text-slate-900"
                       )}
                     >
                       {formatMoney(item.outstanding, item.currency ?? "USD")}
                     </td>
-                    <td className={clsx(TABLE_TD, "py-2.5 text-sm")}>
+                    <td className={queueCell}>
                       {!collectionAvailable ? (
                         <div className="space-y-1">
                           <p className="text-xs font-medium text-amber-800">
@@ -437,7 +437,6 @@ export function DailyActionCenterView({
                 })}
               </tbody>
             </table>
-          </div>
         </HorizontalScrollArea>
         {pagination.totalPages > 1 ? (
           <div className="border-t border-slate-100 px-4 py-3 sm:px-5">

@@ -112,7 +112,7 @@ export function WhatsAppCollectionLink({
             : "text-emerald-600 hover:text-emerald-800 hover:underline"
         );
 
-  return (
+  const button = (
     <TooltipProvider delayDuration={200}>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -132,9 +132,17 @@ export function WhatsAppCollectionLink({
           <p>{tooltipText}</p>
         </TooltipContent>
       </Tooltip>
-      {showDisabledReason && isDisabled ? (
-        <span id={reasonId} className="basis-full text-xs text-slate-600">{tooltipText}</span>
-      ) : null}
     </TooltipProvider>
   );
+
+  return showDisabledReason ? (
+    <span className="inline-flex flex-col items-start">
+      {button}
+      {isDisabled ? (
+        <span id={reasonId} className="text-xs text-slate-600">
+          {hasPhone ? tooltipText : "No usable number"}
+        </span>
+      ) : null}
+    </span>
+  ) : button;
 }
