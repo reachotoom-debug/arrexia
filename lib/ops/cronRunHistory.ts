@@ -28,9 +28,11 @@ async function writeHistory(
 ): Promise<boolean> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let reason: "deadline" | "write_error" | "exception" = "write_error";
   try {
     const deadline = new Promise<false>((resolve) => {
       timer = setTimeout(() => {
+        reason = "deadline";
         resolve(false);
         controller.abort();
       }, writeTimeoutMs);
@@ -38,11 +40,11 @@ async function writeHistory(
     const written = await Promise.race([deadline, Promise.resolve(write(controller.signal)).then(({ error }) => !error)]);
     if (written) return true;
   } catch {
-    // History storage is independent of the job.
+    reason = "exception";
   } finally {
     clearTimeout(timer);
   }
-  console.warn("[CronRunHistory] write unsuccessful", { job, runId: id, phase });
+  console.warn("[CronRunHistory] write unsuccessful", { job, runId: id, phase, reason });
   return false;
 }
 
@@ -52,35 +54,42 @@ export async function withCronRunHistory<T>(
   run: () => Promise<{ response: T; history: CronRunSummary }>
 ): Promise<T> {
   const id = randomUUID();
-  const startedAt = new Date().toISOString();
-  console.info("[CronRunHistory] started", { job, runId: id });
-  const recorded = await writeHistory(job, id, "start", (signal) =>
-    supabaseAdmin().from("cron_job_runs").insert({
-      id,
-      job,
-      started_at: startedAt,
-      deployment_id: boundedIdentifier(process.env.VERCEL_DEPLOYMENT_ID),
-      deployment_host: boundedIdentifier(process.env.VERCEL_URL),
-      request_id: boundedIdentifier(headers.get("x-vercel-id")),
-      outcome: "running",
-    }).abortSignal(signal)
+  const identity = {
+    id,
+    job,
+    started_at: new Date().toISOString(),
+    deployment_id: boundedIdentifier(process.env.VERCEL_DEPLOYMENT_ID),
+    deployment_host: boundedIdentifier(process.env.VERCEL_URL),
+    request_id: boundedIdentifier(headers.get("x-vercel-id")),
+  };
+  console.info("[CronRunHistory] started", { job, runId: id, requestId: identity.request_id });
+  // A late start insert cannot replace a terminal row with the same primary key.
+  await writeHistory(job, id, "start", (signal) =>
+    supabaseAdmin().from("cron_job_runs").insert({ ...identity, outcome: "running" }).abortSignal(signal)
   );
 
   async function finish(history: CronRunSummary) {
     console.info("[CronRunHistory] finished", { job, runId: id, outcome: history.outcome });
-    if (!recorded) return;
-    await writeHistory(job, id, "finish", (signal) =>
-      supabaseAdmin().from("cron_job_runs").update({
-        finished_at: new Date().toISOString(),
-        outcome: history.outcome,
-        counts: history.counts,
-        stage_failures: history.stageFailures ?? [],
-        error_reasons: history.errorReasons ?? [],
-      }).eq("id", id).abortSignal(signal)
-    );
+    const row = {
+      ...identity,
+      finished_at: new Date().toISOString(),
+      outcome: history.outcome,
+      counts: history.counts,
+      stage_failures: history.stageFailures ?? [],
+      error_reasons: history.errorReasons ?? [],
+    };
+    // Recover a missing start row and allow one retry of the same terminal write
+    // if its acknowledgement is lost. Only history storage is retried.
+    const persist = (signal: AbortSignal) =>
+      supabaseAdmin().from("cron_job_runs").upsert(row, { onConflict: "id" }).abortSignal(signal);
+    if (!(await writeHistory(job, id, "finish", persist))) {
+      await writeHistory(job, id, "finish", persist);
+    }
   }
 
   let result: Awaited<ReturnType<typeof run>>;
+  // Abrupt termination may prevent either terminal attempt. A remaining
+  // running row records an unknown outcome, including after a runtime timeout.
   try {
     result = await run();
   } catch (error) {

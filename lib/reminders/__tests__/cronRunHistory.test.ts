@@ -29,8 +29,9 @@ const emptyResult = {
   errors: [],
 };
 
-function mockHistory(mode: "normal" | "start-timeout" | "finish-timeout" | "start-error" | "finish-error") {
+function mockHistory(mode: "normal" | "start-timeout" | "finish-timeout" | "start-error" | "finish-error" | "finish-ack-lost") {
   const updates: Record<string, unknown>[] = [];
+  const rows = new Map<unknown, Record<string, unknown>>();
   const signals: AbortSignal[] = [];
   function write(phase: "start" | "finish", signal: AbortSignal) {
     signals.push(signal);
@@ -39,29 +40,77 @@ function mockHistory(mode: "normal" | "start-timeout" | "finish-timeout" | "star
   }
   const from = mock.method(admin, "supabaseAdmin", () => ({
     from: () => ({
-      insert: () => ({ abortSignal: (signal: AbortSignal) => write("start", signal) }),
-      update: (row: Record<string, unknown>) => {
+      insert: (row: Record<string, unknown>) => ({ abortSignal: (signal: AbortSignal) => {
+        if (!mode.startsWith("start")) rows.set(row.id, row);
+        return write("start", signal);
+      } }),
+      upsert: (row: Record<string, unknown>) => {
         updates.push(row);
-        return { eq: () => ({ abortSignal: (signal: AbortSignal) => write("finish", signal) }) };
+        return { abortSignal: (signal: AbortSignal) => {
+          if (!["finish-error", "finish-timeout"].includes(mode)) rows.set(row.id, row);
+          if (mode === "finish-ack-lost" && updates.length === 1) {
+            return Promise.resolve({ error: new Error("fixture lost acknowledgement") });
+          }
+          return write("finish", signal);
+        } };
       },
     }),
   }));
-  return { updates, signals, from };
+  return { updates, signals, from, rows };
 }
 
 for (const mode of ["start-timeout", "finish-timeout", "start-error", "finish-error"] as const) {
   it(`preserves the reminder response and runs business processing once with a logging ${mode}`, { timeout: 2500 }, async () => {
-    const { updates, signals } = mockHistory(mode);
+    const { rows, updates, signals } = mockHistory(mode);
     const run = mock.method(reminders, "runDueRemindersForAllWorkspaces", async () => emptyResult);
 
     const response = await GET(request());
     assert.equal(response.status, 200);
     assert.equal((await response.json()).status, "success");
     assert.equal(run.mock.callCount(), 1);
-    assert.equal(updates.length, mode.startsWith("start") ? 0 : 1);
-    assert.equal(signals.at(-1)?.aborted, mode.endsWith("timeout"));
+    assert.equal(updates.length, mode.startsWith("start") ? 1 : 2);
+    assert.equal(signals.filter(signal => signal.aborted).length,
+      mode.endsWith("timeout") ? (mode.startsWith("start") ? 1 : 2) : 0);
+    assert.equal(rows.size, 1);
+    const row = [...rows.values()][0];
+    assert.equal(row.outcome, mode.startsWith("start") ? "completed" : "running");
+    if (mode.startsWith("start")) {
+      assert.equal((row.counts as Record<string, unknown>).reminders_sent, 0);
+      assert.equal((row.counts as Record<string, unknown>).invoices_scanned, null);
+    } else {
+      assert.equal(row.finished_at, undefined);
+    }
   });
 }
+
+it("retries a lost terminal acknowledgement with the identical row and no business replay", async () => {
+  const { rows, updates } = mockHistory("finish-ack-lost");
+  const run = mock.method(reminders, "runDueRemindersForAllWorkspaces", async () => emptyResult);
+  assert.equal((await GET(request())).status, 200);
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal(updates.length, 2);
+  assert.deepEqual(updates[0], updates[1]);
+  assert.equal(rows.size, 1);
+  assert.equal([...rows.values()][0].outcome, "completed");
+});
+
+it("leaves only a running row while business work has no result", async () => {
+  const { rows, updates } = mockHistory("normal");
+  const entered = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<typeof emptyResult>();
+  mock.method(reminders, "runDueRemindersForAllWorkspaces", () => {
+    entered.resolve();
+    return result.promise;
+  });
+
+  const response = GET(request());
+  await entered.promise;
+  assert.equal([...rows.values()][0].outcome, "running");
+  assert.deepEqual(updates, []);
+  result.resolve(emptyResult);
+  assert.equal((await response).status, 200);
+  assert.equal([...rows.values()][0].outcome, "completed");
+});
 
 it("logs eligible occurrences and uncertainty while preserving a partial POST response", async () => {
   const { updates } = mockHistory("normal");

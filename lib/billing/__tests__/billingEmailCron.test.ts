@@ -21,13 +21,11 @@ function captureHistory() {
           starts.push(row);
           return { abortSignal: async () => ({ error: null }) };
         },
-        update(row: Record<string, unknown>) {
+        upsert(row: Record<string, unknown>, options: { onConflict: string }) {
+          assert.equal(options.onConflict, "id");
           finishes.push(row);
-          return { eq(column: string, id: unknown) {
-            assert.equal(column, "id");
-            ids.push(id);
-            return { abortSignal: async () => ({ error: null }) };
-          } };
+          ids.push(row.id);
+          return { abortSignal: async () => ({ error: null }) };
         },
       };
     },
@@ -57,8 +55,8 @@ it("recovers paid intent even if reminder enqueue and trial processing fail", as
   assert.equal(counts.paid_recovery_emails_sent, 1);
   assert.doesNotMatch(JSON.stringify(finishes), /fixture (?:trial )?failure/);
 });
-it("does no queue or email work without cron authorization", async () => {
-  const { starts } = captureHistory();
+it("does no queue, email, or history work without cron authorization", async () => {
+  const { starts, finishes } = captureHistory();
   process.env.CRON_SECRET = "fixture-secret";
   mock.method(paidEmails, "enqueueAnnualBillingReminders", async () => { throw new Error("must not run"); });
   mock.method(paidEmails, "runPaidBillingEmailRecovery", async () => { throw new Error("must not run"); });
@@ -66,6 +64,7 @@ it("does no queue or email work without cron authorization", async () => {
   const response = await GET(new NextRequest("https://fixture.invalid/api/internal/billing/lifecycle/run"));
   assert.equal(response.status, 401);
   assert.deepEqual(starts, []);
+  assert.deepEqual(finishes, []);
 });
 
 it("keeps HTTP 200 for paid uncertainty and records a failed run without confirmed progress", async () => {
