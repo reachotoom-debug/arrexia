@@ -173,7 +173,6 @@ export function completeAuthRedirect(router: AppRouterInstance, redirectTo: stri
     });
   }
 
-  router.refresh();
   window.location.assign(redirectTo);
 }
 
