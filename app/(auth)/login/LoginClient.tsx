@@ -75,11 +75,12 @@ export function LoginClient() {
         body: JSON.stringify({
           email: data.email,
           password: data.password,
+          next: nextUrl,
         }),
       });
 
       const loginPayload = (await loginResponse.json().catch(() => null)) as
-        | { ok?: boolean; error?: string }
+        | { ok?: boolean; error?: string; redirectTo?: string }
         | null;
 
       if (!loginResponse.ok || !loginPayload?.ok) {
@@ -94,18 +95,26 @@ export function LoginClient() {
         return;
       }
 
-      router.refresh();
+      const isMobile = typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
-      const { redirectTo, error: redirectError } = await resolvePostLoginPath(nextUrl);
+      if (isMobile) {
+        // Fast path: Redirect immediately to reduce round-trips and preserve session cookie
+        trackLogin("email");
+        completeAuthRedirect(router, loginPayload.redirectTo);
+      } else {
+        router.refresh();
 
-      if (redirectError) {
-        logAuthErrorDev("login/post-redirect", redirectError);
-        setError("root", { message: redirectError });
-        return;
+        const { redirectTo, error: redirectError } = await resolvePostLoginPath(nextUrl);
+
+        if (redirectError) {
+          logAuthErrorDev("login/post-redirect", redirectError);
+          setError("root", { message: redirectError });
+          return;
+        }
+
+        trackLogin("email");
+        completeAuthRedirect(router, redirectTo);
       }
-
-      trackLogin("email");
-      completeAuthRedirect(router, redirectTo);
     } finally {
       submitLockRef.current = false;
     }
