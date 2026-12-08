@@ -52,9 +52,13 @@ export async function POST(request: Request) {
     }
 
     const destination = await resolvePostLoginDestination(user.id, next, {});
-    const redirectTo = "error" in destination ? "/dashboard" : destination.path;
+    
+    if ("error" in destination) {
+      return jsonResponse({ ok: false, error: destination.error }, 401);
+    }
+    
+    return jsonResponse({ ok: true, redirectTo: destination.path }, 200, response);
 
-    return jsonResponse({ ok: true, redirectTo }, 200, response);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to sign in";
     return jsonResponse({ ok: false, error: message }, 500);
