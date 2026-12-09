@@ -100,7 +100,7 @@ export function LoginClient() {
       if (isMobile) {
         // Fast path: Redirect immediately to reduce round-trips and preserve session cookie
         trackLogin("email");
-        completeAuthRedirect(router, loginPayload.redirectTo);
+        completeAuthRedirect(router, loginPayload.redirectTo || "/dashboard");
       } else {
         router.refresh();
 
