@@ -95,6 +95,22 @@ export function LoginClient() {
         return;
       }
 
+      const isMobile =
+        typeof navigator !== "undefined" &&
+        /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+      if (isMobile && loginPayload.redirectTo) {
+        // Mobile fast path: navigate directly to the destination the login
+        // endpoint already resolved. The extra GET /api/auth/post-login
+        // round-trip is unreliable in mobile in-app browsers (WhatsApp,
+        // Safari) because the auth cookie from the login POST response is
+        // not always sent on the follow-up request, which made the client
+        // land back on a blank /login page.
+        trackLogin("email");
+        completeAuthRedirect(router, loginPayload.redirectTo);
+        return;
+      }
+
       router.refresh();
 
       const { redirectTo, error: redirectError } = await resolvePostLoginPath(nextUrl);
