@@ -95,26 +95,18 @@ export function LoginClient() {
         return;
       }
 
-      const isMobile = typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      router.refresh();
 
-      if (isMobile) {
-        // Fast path: Redirect immediately to reduce round-trips and preserve session cookie
-        trackLogin("email");
-        completeAuthRedirect(router, loginPayload.redirectTo || "/dashboard");
-      } else {
-        router.refresh();
+      const { redirectTo, error: redirectError } = await resolvePostLoginPath(nextUrl);
 
-        const { redirectTo, error: redirectError } = await resolvePostLoginPath(nextUrl);
-
-        if (redirectError) {
-          logAuthErrorDev("login/post-redirect", redirectError);
-          setError("root", { message: redirectError });
-          return;
-        }
-
-        trackLogin("email");
-        completeAuthRedirect(router, redirectTo);
+      if (redirectError) {
+        logAuthErrorDev("login/post-redirect", redirectError);
+        setError("root", { message: redirectError });
+        return;
       }
+
+      trackLogin("email");
+      completeAuthRedirect(router, redirectTo);
     } finally {
       submitLockRef.current = false;
     }
