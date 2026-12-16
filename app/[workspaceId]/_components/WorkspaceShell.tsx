@@ -318,7 +318,7 @@ export function WorkspaceShell({
         </header>
 
         {/* Keep positioned descendants, including sr-only form labels, inside the scrollport. */}
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-slate-50">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-slate-50 text-slate-900">
           <PageContainer variant={getPageContainerVariant(pathname)}>
             {children}
           </PageContainer>

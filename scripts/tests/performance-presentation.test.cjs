@@ -56,7 +56,7 @@ test('speed summary and monthly table distinguish a completed zero sample', () =
   assert.match(summary, /Average days to pay<\/dt><dd[^>]+>32/);
   assert.match(summary, /2 days late/);
   const table = render(h(ObservedPaymentSpeedTable, { group: 'Month', rows: speed.monthly }));
-  assert.match(table, /No qualifying settlements/);
+  assert.match(table, /<td[^>]*>0<\/td><td[^>]*colSpan="2"[^>]*>No qualifying settlements<\/td><\/tr>/i);
   assert.doesNotMatch(table, /Unavailable/);
 });
 
