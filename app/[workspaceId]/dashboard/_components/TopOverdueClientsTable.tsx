@@ -1,11 +1,5 @@
 import Link from "next/link";
 import { formatCurrency } from "@/lib/format/currency";
-import { HorizontalScrollArea } from "@/components/table/HorizontalScrollArea";
-import {
-  TABLE_BASE,
-  TABLE_CELL_TEXT_COL,
-  TABLE_MIN_WIDTH_INNER,
-} from "@/components/table/tableShell";
 
 interface TopOverdueClientsTableProps {
   clients: Array<{ clientName: string; overdueAmount: number }>;
@@ -33,23 +27,23 @@ export function TopOverdueClientsTable({
         <div className="p-6 text-center text-sm text-slate-500">No overdue clients</div>
       ) : (
         <>
-          <HorizontalScrollArea
-            className="relative w-full min-w-0"
-            viewportClassName="overflow-x-auto scrollbar-thin scrollbar-transparent"
-          >
-            <div className={TABLE_MIN_WIDTH_INNER}>
-              <table className={TABLE_BASE}>
+          <div className="@container">
+            <p className="px-3 pt-2 text-xs text-slate-600 @min-[26rem]:hidden">
+              Scroll horizontally to see all columns ↔
+            </p>
+            <div role="region" aria-label="Top overdue clients" tabIndex={0} className="overflow-x-auto">
+              <table className="w-full min-w-[26rem] table-auto text-sm leading-5">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
-                    <th className={`${TABLE_CELL_TEXT_COL} px-3 py-3 text-left`}>CLIENT</th>
-                    <th className="px-3 py-3 text-right whitespace-nowrap">OVERDUE AMOUNT</th>
-                    <th className="px-3 py-3 text-right whitespace-nowrap">SHARE OF TOTAL</th>
+                    <th className="min-w-24 px-3 py-3 text-left">CLIENT</th>
+                    <th className="w-px px-3 py-3 text-right whitespace-nowrap">OVERDUE AMOUNT</th>
+                    <th className="w-px px-3 py-3 text-right whitespace-nowrap">SHARE OF TOTAL</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {clients.map((client, idx) => (
                     <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                      <td className={`${TABLE_CELL_TEXT_COL} px-3 py-3 font-medium text-slate-900 break-words`} title={client.clientName}>
+                      <td className="px-3 py-3 font-medium text-slate-900 wrap-anywhere" title={client.clientName}>
                         {client.clientName}
                       </td>
                       <td className="px-3 py-3 text-right font-semibold text-red-600 whitespace-nowrap tabular-nums">
@@ -63,7 +57,7 @@ export function TopOverdueClientsTable({
                 </tbody>
               </table>
             </div>
-          </HorizontalScrollArea>
+          </div>
           {hasMore && (
             <div className="px-4 py-2 border-t border-slate-200 flex justify-end">
               <Link
