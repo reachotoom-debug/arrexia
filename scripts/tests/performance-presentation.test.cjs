@@ -56,8 +56,22 @@ test('speed summary and monthly table distinguish a completed zero sample', () =
   assert.match(summary, /Average days to pay<\/dt><dd[^>]+>32/);
   assert.match(summary, /2 days late/);
   const table = render(h(ObservedPaymentSpeedTable, { group: 'Month', rows: speed.monthly }));
-  assert.match(table, /<td[^>]*>0<\/td><td[^>]*colSpan="2"[^>]*>No qualifying settlements<\/td><\/tr>/i);
-  assert.doesNotMatch(table, /Unavailable/);
+  assert.match(table, /Both averages are unavailable for rows with no qualifying settlements/);
+  const emptyRows = table.match(/<td[^>]*>0<\/td><td[^>]*>Unavailable<\/td><td[^>]*>Unavailable<\/td><\/tr>/g);
+  assert.equal(emptyRows?.length, speed.monthly.filter(row => row.count === 0).length);
+  assert.match(table, /<td[^>]*>13<\/td><td[^>]*>32<\/td><td[^>]*>2 days late<\/td>/);
+});
+
+test('the client disclosure counts only clients with qualifying settlements', () => {
+  const { OwnerOverviewView } = load('app/[workspaceId]/dashboard/_components/OwnerOverviewView.tsx', {
+    '@/components/dashboard/RevenueOverviewChart': { RevenueOverviewChart: () => null },
+    '@/components/dashboard/StatusFunnelChart': { StatusFunnelChart: () => null },
+  });
+  const overview = paymentSpeed => render(h(OwnerOverviewView, { data: { ownerOverview: { paymentSpeed } } }));
+  const empty = overview(buildObservedPaymentSpeed([], new Map(), currency, today));
+  assert.match(empty, /Payment speed by client \(0 qualifying clients\)/);
+  assert.doesNotMatch(empty, /0 days/);
+  assert.match(overview(speed), /Payment speed by client \(1 qualifying client\)/);
 });
 
 test('zero allocations retain the full balance and breakdown, while failed reads stay unavailable', async () => {

@@ -48,6 +48,11 @@ export function ObservedPaymentSpeedTable({ group, rows }: { group: string; rows
   return (
     <div className="mt-2 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={`Observed payment speed by ${group.toLowerCase()}`}>
       <table className="w-full text-left text-sm text-slate-700">
+        {rows.some(row => row.count === 0) && (
+          <caption className="caption-bottom p-2 text-left text-xs text-slate-600">
+            Both averages are unavailable for rows with no qualifying settlements.
+          </caption>
+        )}
         <thead className="border-b border-slate-200 text-xs text-slate-600">
           <tr>
             <th scope="col" className="p-2">{group}</th>
@@ -61,14 +66,8 @@ export function ObservedPaymentSpeedTable({ group, rows }: { group: string; rows
             <tr key={row.key} className="border-b border-slate-100">
               <th scope="row" className="wrap-anywhere p-2 font-medium">{row.label}</th>
               <td className="p-2">{row.count}</td>
-              {row.count === 0 ? (
-                <td colSpan={2} className="p-2 text-slate-600">No qualifying settlements</td>
-              ) : (
-                <>
-                  <td className="p-2">{row.daysToPay === null ? "Unavailable" : daysFormat.format(row.daysToPay)}</td>
-                  <td className="p-2">{formatRelativeToDue(row.daysRelativeToDue)}</td>
-                </>
-              )}
+              <td className="p-2">{row.count === 0 || row.daysToPay === null ? "Unavailable" : daysFormat.format(row.daysToPay)}</td>
+              <td className="p-2">{row.count === 0 ? "Unavailable" : formatRelativeToDue(row.daysRelativeToDue)}</td>
             </tr>
           ))}
         </tbody>

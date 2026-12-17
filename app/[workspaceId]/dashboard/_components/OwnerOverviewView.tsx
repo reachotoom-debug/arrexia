@@ -88,7 +88,9 @@ export function OwnerOverviewView({ data, workspaceId }: OwnerOverviewViewProps)
             <h3 className="mt-4 text-sm font-medium text-slate-700">By full-payment month</h3>
             <ObservedPaymentSpeedTable group="Month" rows={paymentSpeed.monthly.map(row => ({ ...row, label: formatYearMonth(row.key) }))} />
             <details className="mt-4 border-t border-slate-200 pt-3">
-              <summary className="cursor-pointer text-sm font-medium text-slate-700">Payment speed by client ({paymentSpeed.clients.length})</summary>
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                Payment speed by client ({paymentSpeed.clients.length} qualifying {paymentSpeed.clients.length === 1 ? "client" : "clients"})
+              </summary>
               <ObservedPaymentSpeedTable group="Client" rows={paymentSpeed.clients} />
             </details>
           </>
