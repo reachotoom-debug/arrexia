@@ -240,8 +240,8 @@ function getErrorMessage(e: unknown): string {
  * IMPORTANT: Updates ONLY the base table public.clients (not any view)
  */
 export async function archiveClient(workspaceId: string, clientId: string): Promise<ActionResult> {
+  const { workspace } = await requireWorkspace(workspaceId);
   try {
-    const { workspace } = await requireWorkspace(workspaceId);
     const validatedWorkspaceId = workspace.id;
 
     try {
@@ -304,8 +304,8 @@ export async function archiveClient(workspaceId: string, clientId: string): Prom
  * IMPORTANT: Updates ONLY the base table public.clients (not any view)
  */
 export async function unarchiveClient(workspaceId: string, clientId: string): Promise<ActionResult> {
+  const { workspace } = await requireWorkspace(workspaceId);
   try {
-    const { workspace } = await requireWorkspace(workspaceId);
     const validatedWorkspaceId = workspace.id;
 
     try {

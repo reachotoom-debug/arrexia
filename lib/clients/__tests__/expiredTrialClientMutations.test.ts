@@ -2,6 +2,9 @@ import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { redirect } from "next/navigation";
+import { getURLFromRedirectError } from "next/dist/client/components/redirect";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import ts from "typescript";
 import { EntitlementError, TRIAL_EXPIRED_MESSAGE } from "@/lib/billing/entitlementErrors";
 
@@ -16,13 +19,17 @@ function load(path: string, dependencies: Record<string, unknown>): any {
   return exports;
 }
 
-function fixture(state: "expired" | "active" | "paid") {
+function fixture(state: "expired" | "active" | "paid" | "forbidden") {
   const writes: Array<{ table: string; payload: any }> = [];
   const restores: Array<{ name: string; args: unknown }> = [];
   const refreshes: string[] = [];
   const events: string[] = [];
   const dependencies = {
-    "@/lib/auth/server": { requireWorkspace: async () => { events.push("auth"); return { workspace: { id: "workspace" } }; } },
+    "@/lib/auth/server": { requireWorkspace: async () => {
+      events.push("auth");
+      if (state === "forbidden") redirect("/start");
+      return { workspace: { id: "workspace" } };
+    } },
     "@/lib/billing/entitlementGuard": { assertWorkspaceMutationAllowed: async () => {
       events.push("guard");
       if (state === "expired") throw new EntitlementError("TRIAL_EXPIRED", TRIAL_EXPIRED_MESSAGE);
@@ -57,8 +64,9 @@ function fixture(state: "expired" | "active" | "paid") {
     } }) },
     "next/cache": { revalidatePath: (path: string) => refreshes.push(path) },
   };
-  return { writes, restores, refreshes, events,
-    toggle: load("app/[workspaceId]/clients/actions.ts", dependencies).toggleClientActive,
+  const direct = load("app/[workspaceId]/clients/actions.ts", dependencies);
+  return { writes, restores, refreshes, events, direct,
+    toggle: direct.toggleClientActive,
     ...load("app/[workspaceId]/clients/_actions/clientActions.ts", dependencies) };
 }
 
@@ -73,6 +81,32 @@ for (const active of [true, false]) {
 }
 
 for (const method of ["archiveClient", "unarchiveClient"]) {
+  for (const path of ["direct", "cascade"] as const) {
+    test(`forbidden ${path} ${method} preserves the workspace redirect without mutations`, async () => {
+      const f = fixture("forbidden");
+      await assert.rejects(
+        () => path === "direct" ? f.direct[method]("workspace", "client") : f[method]("workspace", "client", true),
+        (error: unknown) => isRedirectError(error) && getURLFromRedirectError(error) === "/start"
+      );
+      assert.deepEqual(f.events, ["auth"]);
+      assert.deepEqual(f.writes, []);
+      assert.deepEqual(f.restores, []);
+      assert.deepEqual(f.refreshes, []);
+    });
+  }
+
+  test(`authorized direct ${method} only changes the client archive timestamp`, async () => {
+    const f = fixture("active");
+    assert.deepEqual(await f.direct[method]("workspace", "client"), { ok: true });
+    assert.deepEqual(f.events, ["auth", "guard", "database"]);
+    assert.equal(f.writes.length, 1);
+    const [{ table, payload }] = f.writes;
+    assert.equal(table, "clients");
+    assert.deepEqual(Object.keys(payload), ["archived_at"]);
+    if (method === "archiveClient") assert.ok(Number.isFinite(Date.parse(payload.archived_at)));
+    else assert.equal(payload.archived_at, null);
+  });
+
   for (const cascade of [false, true]) {
     test(`expired trial blocks ${method} cascade=${cascade} before client/invoice/payment writes`, async () => {
       const f = fixture("expired");

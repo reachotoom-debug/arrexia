@@ -28,8 +28,8 @@ export async function archiveClient(
   clientId: string,
   cascade: boolean = false
 ): Promise<ActionResult> {
+  await requireWorkspace(workspaceId);
   try {
-    await requireWorkspace(workspaceId);
     await assertWorkspaceMutationAllowed(workspaceId, "client_delete");
     const supabase = await supabaseServer();
 
@@ -183,8 +183,8 @@ export async function unarchiveClient(
   clientId: string,
   cascade: boolean = false
 ): Promise<ActionResult> {
+  await requireWorkspace(workspaceId);
   try {
-    await requireWorkspace(workspaceId);
     await assertWorkspaceMutationAllowed(workspaceId, "client_update");
     const supabase = await supabaseServer();
 
